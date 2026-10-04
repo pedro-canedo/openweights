@@ -51,19 +51,24 @@ export function gpuPowerSet(index: number, watts: number): Promise<string> {
 
 /** Um executável coberto e onde o driver o põe. */
 export interface GpuP2App {
+  /** O nome solto, ou o caminho de um motor instalado que o driver põe num
+   *  perfil diferente do que vale para o nome solto. */
   nome: string;
-  /** Perfil que o driver aplica a ele; `null` = nenhum (vale o padrão). */
+  /** Perfil que o driver aplica a ele; `null` = nenhum (vale o global). */
   perfil: string | null;
   perfilProprio: boolean;
-  /** Valor em vigor (0 = P2 forçado desligado); `null` = padrão do driver. */
+  /** Valor em vigor (0 = P2 forçado desligado); `null` = padrão do driver.
+   *  Sem perfil, é o valor do perfil global. */
   p2: number | null;
+  /** O valor está no perfil do app, não herdado do global. */
   definidoNoPerfil: boolean;
 }
 
 export interface GpuP2Status {
   /** Há NVAPI com perfis de aplicativo (Windows com placa NVIDIA). */
   suportado: boolean;
-  /** Todos os executáveis cobertos estão com o P2 forçado desligado. */
+  /** Todos os executáveis cobertos estão com o P2 forçado desligado por um
+   *  perfil de aplicativo (o global não conta: o app não o desfaz). */
   p2Desligado: boolean;
   /** Nome do perfil que o app cria no driver. */
   perfil: string;
@@ -85,6 +90,12 @@ export interface GpuP2Feito {
   apps: string[];
   /** Perfis de outros em que o ajuste foi gravado (e de onde sai ao desfazer). */
   alheios: string[];
+  /** Ao restaurar: perfis de outros que continuam com o P2 desligado. */
+  mantidoPor: string[];
+  /** Ao restaurar: o perfil global também deixa o P2 desligado. */
+  mantidoPeloGlobal: boolean;
+  /** Algo mudou no driver (ao restaurar sem nada nosso lá, nada muda). */
+  mudou: boolean;
   /** Precisou de administrador. */
   elevado: boolean;
   /** O comando que rodou elevado. */
@@ -134,6 +145,9 @@ export function gpuP2Set(desligar: boolean): Promise<GpuP2Feito> {
       perfil: PERFIL_P2,
       apps: APPS_P2,
       alheios: [],
+      mantidoPor: [],
+      mantidoPeloGlobal: false,
+      mudou: true,
       elevado: true,
       comando: `openweights.exe --ow-drs-p2 ${desligar ? "off" : "on"}`,
     });
@@ -160,4 +174,38 @@ export function erroP2(e: unknown): { tipo: TipoErroP2 | null; detalhe: string }
     return { tipo: m[1] as TipoErroP2, detalhe: m[2].trim() };
   }
   return { tipo: null, detalhe: msg };
+}
+
+/** A frase de "No driver agora", pelo que o driver diz. */
+export type EstadoP2Texto = "stateOff" | "stateGlobalOff" | "statePartial" | "stateDefault";
+
+export function estadoP2Texto(st: Pick<GpuP2Status, "p2Desligado" | "apps">): EstadoP2Texto {
+  if (st.p2Desligado) return "stateOff";
+  const desligados = st.apps.filter((a) => a.p2 === 0).length;
+  // Tudo em 0, mas não por perfil de aplicativo: é o global que manda.
+  if (desligados > 0 && desligados === st.apps.length) return "stateGlobalOff";
+  if (desligados > 0) return "statePartial";
+  return "stateDefault";
+}
+
+/**
+ * O que o card Energia da GPU mostra. O limite de energia vem do NVML e a
+ * opção de P2 da NVAPI: uma não depende da outra — num notebook o NVML não lê
+ * o limite e a opção de P2 continua valendo. `null` = nada (ainda).
+ */
+export function conteudoCardEnergia(
+  gpus: GpuPower[] | null,
+  p2: GpuP2Status | null,
+): { energia: boolean; p2: boolean } | null {
+  // Enquanto o NVML não respondeu, nada: o card não pisca.
+  if (gpus === null) return null;
+  const energia = gpus.length > 0;
+  const temP2 = p2?.suportado === true;
+  if (!energia && !temP2) return null;
+  return { energia, p2: temP2 };
+}
+
+/** Desfazer não mexeu em quem ainda deixa o P2 desligado: a tela diz quem. */
+export function p2Mantido(feito: GpuP2Feito): boolean {
+  return !feito.desligado && (feito.mantidoPor.length > 0 || feito.mantidoPeloGlobal);
 }

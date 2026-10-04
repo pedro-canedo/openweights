@@ -17,15 +17,18 @@
 // de fábrica). Essa é o contrário do limite em quase tudo: grava um perfil de
 // aplicativo no driver, que PERSISTE, e só vale quando o servidor reinicia.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Icon from "../ui/Icon";
 import {
+  conteudoCardEnergia,
   erroP2,
+  estadoP2Texto,
   gpuP2Set,
   gpuP2Status,
   gpuPowerSet,
   gpuPowerStatus,
+  p2Mantido,
   type GpuP2Feito,
   type GpuP2Status,
   type GpuPower,
@@ -35,7 +38,7 @@ import { errorMessage } from "../../lib/serverSession";
 import { chipClass } from "../form/controls";
 
 const botao =
-  "rounded-lg border border-edge px-2.5 py-1.5 text-xs text-dim transition-colors hover:border-accent hover:text-ink disabled:opacity-40";
+  "rounded-lg border border-edge px-2.5 py-1.5 text-xs text-dim transition-colors hover:border-accent hover:text-ink disabled:opacity-40 aria-disabled:opacity-40";
 
 /**
  * "Desativar P2 em CUDA": o interruptor mostra o que o DRIVER diz, não o que
@@ -46,10 +49,13 @@ function P2Opcao({
   st,
   recarregar,
   running,
+  sozinha,
 }: {
   st: GpuP2Status;
   recarregar: () => void;
   running: boolean;
+  /** O card não tem o limite de energia: a opção abre o corpo. */
+  sozinha: boolean;
 }) {
   const { t } = useTranslation();
   const [aplicando, setAplicando] = useState(false);
@@ -58,8 +64,23 @@ function P2Opcao({
   const [reiniciando, setReiniciando] = useState(false);
   const [reiniciado, setReiniciado] = useState(false);
   const [busyWith, setBusyWith] = useState<string[]>([]);
+  const caixa = useRef<HTMLInputElement>(null);
+  // O estado lido quando a aplicação começou: até chegar a releitura, o foco
+  // que se perdeu (o UAC tira a janela de foco; "Reaplicar" some quando o
+  // driver volta a ter o ajuste) volta para o interruptor.
+  const focoPendente = useRef<GpuP2Status | null>(null);
+
+  useEffect(() => {
+    const desde = focoPendente.current;
+    if (!desde || aplicando) return;
+    const ativo = document.activeElement;
+    if (!ativo || ativo === document.body) caixa.current?.focus();
+    if (st !== desde) focoPendente.current = null;
+  }, [st, aplicando]);
 
   const aplicar = async (desligar: boolean) => {
+    if (aplicando) return;
+    focoPendente.current = st;
     setAplicando(true);
     setErro(null);
     setFeito(null);
@@ -93,21 +114,25 @@ function P2Opcao({
   };
 
   const perfis = [...new Set(st.apps.map((a) => a.perfil).filter(Boolean))].join(", ");
-  const algumDesligado = st.apps.some((a) => a.p2 === 0);
-  const estadoNoDriver = st.p2Desligado
-    ? t("power.p2.stateOff", { perfil: perfis || st.perfil })
-    : algumDesligado
-      ? t("power.p2.statePartial")
-      : t("power.p2.stateDefault");
+  const texto = estadoP2Texto(st);
+  const estadoNoDriver =
+    texto === "stateOff"
+      ? t("power.p2.stateOff", { perfil: perfis || st.perfil })
+      : t(`power.p2.${texto}`);
+  const mantido = feito != null && p2Mantido(feito);
 
   return (
-    <div className="mt-5 border-t border-edge pt-4">
+    <div className={sozinha ? "" : "mt-5 border-t border-edge pt-4"}>
       <label className="flex items-start gap-2 text-[13px] text-ink">
+        {/* `aria-disabled` e não `disabled` enquanto aplica: o foco fica no
+            interruptor em vez de cair no corpo da página. */}
         <input
+          ref={caixa}
           type="checkbox"
           className="mt-0.5 rounded border-edge accent-[var(--color-accent)]"
           checked={st.p2Desligado}
-          disabled={aplicando || st.erro != null}
+          disabled={st.erro != null}
+          aria-disabled={aplicando || undefined}
           aria-describedby="p2-o-que p2-estado"
           onChange={(e) => void aplicar(e.target.checked)}
         />
@@ -121,7 +146,11 @@ function P2Opcao({
       </p>
 
       {st.erro ? (
-        <p className="ml-6 mt-2 rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-[12px] text-bad">
+        <p
+          id="p2-estado"
+          role="alert"
+          className="ml-6 mt-2 rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-[12px] text-bad"
+        >
           {t("power.p2.readError", { erro: st.erro })}
         </p>
       ) : (
@@ -130,51 +159,92 @@ function P2Opcao({
         </p>
       )}
 
-      {st.perdido && !aplicando && (
+      {/* Fica montado enquanto aplica (os botões só ficam inertes): o foco de
+          quem clicou não se perde. "Não quero mais" desfaz o que sobrou e
+          esquece o pedido; com o driver já zerado, não grava nada nem pede
+          administrador. */}
+      {st.perdido && (
         <div role="alert" className="ml-6 mt-2 flex flex-wrap items-center gap-3">
           <span className="text-[11px] leading-relaxed text-warn">{t("power.p2.lost")}</span>
-          <button type="button" className={botao} onClick={() => void aplicar(true)}>
+          <button
+            type="button"
+            className={botao}
+            aria-disabled={aplicando || undefined}
+            onClick={() => void aplicar(true)}
+          >
             {t("power.p2.reapply")}
+          </button>
+          <button
+            type="button"
+            className={botao}
+            aria-disabled={aplicando || undefined}
+            onClick={() => void aplicar(false)}
+          >
+            {t("power.p2.dismiss")}
           </button>
         </div>
       )}
 
-      {feito && (
-        <div className="ml-6 mt-2 flex flex-col gap-1.5">
-          <div className="flex flex-wrap items-center gap-3">
-            <span role="status" className="text-[11px] text-ok">
-              {t(feito.desligado ? "power.p2.appliedOff" : "power.p2.appliedOn")}
-            </span>
-            {running && !reiniciado && (
-              <button
-                type="button"
-                disabled={reiniciando}
-                onClick={() => void reiniciar()}
-                className={botao}
-              >
-                {reiniciando ? t("common.loading") : t("server.connect.restartNow")}
-              </button>
+      {/* Região viva sempre montada: o leitor de tela anuncia o que entra nela. */}
+      <div role="status" aria-live="polite">
+        {feito && (
+          <div className="ml-6 mt-2 flex flex-col gap-1.5">
+            {mantido ? (
+              <>
+                {feito.mantidoPor.length > 0 && (
+                  <p className="text-[11px] leading-relaxed text-warn">
+                    {t("power.p2.keptForeign", { perfis: feito.mantidoPor.join(", ") })}
+                  </p>
+                )}
+                {feito.mantidoPeloGlobal && (
+                  <p className="text-[11px] leading-relaxed text-warn">
+                    {t("power.p2.keptGlobal")}
+                  </p>
+                )}
+              </>
+            ) : (
+              <div className="flex flex-wrap items-center gap-3">
+                <span className="text-[11px] text-ok">
+                  {t(
+                    feito.desligado
+                      ? "power.p2.appliedOff"
+                      : feito.mudou
+                        ? "power.p2.appliedOn"
+                        : "power.p2.nothingToUndo",
+                  )}
+                </span>
+                {running && feito.mudou && !reiniciado && (
+                  <button
+                    type="button"
+                    disabled={reiniciando}
+                    onClick={() => void reiniciar()}
+                    className={botao}
+                  >
+                    {reiniciando ? t("common.loading") : t("server.connect.restartNow")}
+                  </button>
+                )}
+                {reiniciado && (
+                  <span className="text-[11px] text-ok">{t("power.p2.restarted")}</span>
+                )}
+              </div>
             )}
-            {reiniciado && (
-              <span className="text-[11px] text-ok">{t("power.p2.restarted")}</span>
+            {feito.alheios.length > 0 && (
+              <p className="text-[11px] leading-relaxed text-dim">
+                {t("power.p2.foreign", { perfis: feito.alheios.join(", ") })}
+              </p>
+            )}
+            {feito.comando && (
+              <p className="text-[11px] text-dim">
+                {t("power.p2.ranElevated")}{" "}
+                <code className="break-all font-mono text-[11px]">{feito.comando}</code>
+              </p>
             )}
           </div>
-          {feito.alheios.length > 0 && (
-            <p className="text-[11px] leading-relaxed text-dim">
-              {t("power.p2.foreign", { perfis: feito.alheios.join(", ") })}
-            </p>
-          )}
-          {feito.comando && (
-            <p className="text-[11px] text-dim">
-              {t("power.p2.ranElevated")}{" "}
-              <code className="font-mono text-[11px]">{feito.comando}</code>
-            </p>
-          )}
-        </div>
-      )}
+        )}
+      </div>
 
       {busyWith.length > 0 && (
-        <p className="ml-6 mt-2 text-[11px] leading-relaxed text-warn">
+        <p role="alert" className="ml-6 mt-2 text-[11px] leading-relaxed text-warn">
           {t("server.busyToApply", {
             who: busyWith.map((w) => t(`server.busyWith.${w}`)).join(", "),
           })}
@@ -189,14 +259,16 @@ function P2Opcao({
       </ul>
 
       {erro && (
-        <p className="ml-6 mt-2 rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-[12px] text-bad">
+        <p
+          role="alert"
+          className="ml-6 mt-2 rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-[12px] text-bad"
+        >
           {erro}
         </p>
       )}
     </div>
   );
 }
-
 /** Alvo econômico sugerido: ~70% do padrão, arredondado a 10 W. */
 function alvoEconomico(p: GpuPower): number {
   const base = p.defaultW ?? p.limitW;
@@ -251,8 +323,11 @@ export default function PowerCard({ running = false }: { running?: boolean }) {
     return () => window.clearInterval(id);
   }, [aberto, recarregar]);
 
-  // Sem placa NVIDIA não há o que mostrar — e isso não é erro.
-  if (!gpus || gpus.length === 0) return null;
+  // Sem placa NVIDIA não há o que mostrar — e isso não é erro. Sem o limite
+  // de energia (o NVML de muitos notebooks não o lê), o card ainda traz a
+  // opção de P2, que vem da NVAPI.
+  const conteudo = conteudoCardEnergia(gpus, p2);
+  if (!gpus || !conteudo) return null;
 
   const aplicar = async (g: GpuPower, watts: number) => {
     setAplicando(g.index);
@@ -276,13 +351,15 @@ export default function PowerCard({ running = false }: { running?: boolean }) {
         <span className="min-w-0 flex-1">
           <span className="block text-sm">{t("power.title")}</span>
           <span className="mt-0.5 block text-[11px] text-dim">
-            {gpus
-              .map((g) =>
-                g.usageW != null
-                  ? `${g.usageW} W / ${g.limitW} W`
-                  : `${t("power.limit")} ${g.limitW} W`,
-              )
-              .join(" · ")}
+            {conteudo.energia
+              ? gpus
+                  .map((g) =>
+                    g.usageW != null
+                      ? `${g.usageW} W / ${g.limitW} W`
+                      : `${t("power.limit")} ${g.limitW} W`,
+                  )
+                  .join(" · ")
+              : t("power.p2.headerOnly")}
             {p2?.perdido && (
               <span className="text-warn"> · {t("power.p2.lostShort")}</span>
             )}
@@ -295,86 +372,98 @@ export default function PowerCard({ running = false }: { running?: boolean }) {
 
       {aberto && (
         <div className="border-t border-edge px-5 py-4">
-          <p className="text-[12px] leading-relaxed text-dim">
-            {t("power.subtitle")}
-          </p>
+          {conteudo.energia && (
+            <>
+              <p className="text-[12px] leading-relaxed text-dim">
+                {t("power.subtitle")}
+              </p>
 
-          {gpus.map((g) => {
-            const economico = alvoEconomico(g);
-            const noEconomico = g.limitW === economico;
-            const noPadrao = g.defaultW != null && g.limitW === g.defaultW;
-            return (
-              <div
-                key={g.index}
-                className="mt-4 rounded-xl border border-edge bg-panel2/40 p-4"
-              >
-                <div className="flex flex-wrap items-baseline gap-2">
-                  <span className="text-[13px] font-medium text-ink">
-                    {g.name}
-                  </span>
-                  {g.usageW != null && (
-                    <span className="ml-auto text-[12px] tabular-nums text-dim">
-                      {g.usageW} W / {g.limitW} W
-                    </span>
-                  )}
-                </div>
+              {gpus.map((g) => {
+                const economico = alvoEconomico(g);
+                const noEconomico = g.limitW === economico;
+                const noPadrao = g.defaultW != null && g.limitW === g.defaultW;
+                return (
+                  <div
+                    key={g.index}
+                    className="mt-4 rounded-xl border border-edge bg-panel2/40 p-4"
+                  >
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <span className="text-[13px] font-medium text-ink">
+                        {g.name}
+                      </span>
+                      {g.usageW != null && (
+                        <span className="ml-auto text-[12px] tabular-nums text-dim">
+                          {g.usageW} W / {g.limitW} W
+                        </span>
+                      )}
+                    </div>
 
-                {g.usageW != null && (
-                  <div className="mt-2">
-                    <Barra atual={g.usageW} limite={g.limitW} />
+                    {g.usageW != null && (
+                      <div className="mt-2">
+                        <Barra atual={g.usageW} limite={g.limitW} />
+                      </div>
+                    )}
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {/* Ligar e desligar o limite é alternar entre estes dois
+                          valores — ambos vindos do driver, nenhum inventado. */}
+                      <button
+                        type="button"
+                        disabled={aplicando != null || g.defaultW == null}
+                        onClick={() => g.defaultW && void aplicar(g, g.defaultW)}
+                        className={chipClass(noPadrao)}
+                      >
+                        {t("power.standard", { w: g.defaultW ?? g.maxW ?? g.limitW })}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={aplicando != null}
+                        onClick={() => void aplicar(g, economico)}
+                        className={chipClass(noEconomico)}
+                      >
+                        {t("power.eco", { w: economico })}
+                      </button>
+                      {aplicando === g.index && (
+                        <span className="text-[11px] text-dim">
+                          {t("power.applying")}
+                        </span>
+                      )}
+                    </div>
+
+                    {g.minW != null && g.maxW != null && (
+                      <p className="mt-2 text-[11px] tabular-nums text-dim">
+                        {t("power.range", { min: g.minW, max: g.maxW })}
+                      </p>
+                    )}
                   </div>
-                )}
+                );
+              })}
 
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  {/* Ligar e desligar o limite é alternar entre estes dois
-                      valores — ambos vindos do driver, nenhum inventado. */}
-                  <button
-                    type="button"
-                    disabled={aplicando != null || g.defaultW == null}
-                    onClick={() => g.defaultW && void aplicar(g, g.defaultW)}
-                    className={chipClass(noPadrao)}
-                  >
-                    {t("power.standard", { w: g.defaultW ?? g.maxW ?? g.limitW })}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={aplicando != null}
-                    onClick={() => void aplicar(g, economico)}
-                    className={chipClass(noEconomico)}
-                  >
-                    {t("power.eco", { w: economico })}
-                  </button>
-                  {aplicando === g.index && (
-                    <span className="text-[11px] text-dim">
-                      {t("power.applying")}
-                    </span>
-                  )}
-                </div>
+              <p className="mt-3 text-[11px] leading-relaxed text-warn/90">
+                {t("power.notPersistent")}
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-dim">
+                {t("power.needsAdmin")}
+              </p>
 
-                {g.minW != null && g.maxW != null && (
-                  <p className="mt-2 text-[11px] tabular-nums text-dim">
-                    {t("power.range", { min: g.minW, max: g.maxW })}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-
-          <p className="mt-3 text-[11px] leading-relaxed text-warn/90">
-            {t("power.notPersistent")}
-          </p>
-          <p className="mt-1 text-[11px] leading-relaxed text-dim">
-            {t("power.needsAdmin")}
-          </p>
-
-          {erro && (
-            <p className="mt-2 rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-[12px] text-bad">
-              {erro}
-            </p>
+              {erro && (
+                <p
+                  role="alert"
+                  className="mt-2 rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-[12px] text-bad"
+                >
+                  {erro}
+                </p>
+              )}
+            </>
           )}
 
-          {p2?.suportado && (
-            <P2Opcao st={p2} recarregar={recarregarP2} running={running} />
+          {conteudo.p2 && p2 && (
+            <P2Opcao
+              st={p2}
+              recarregar={recarregarP2}
+              running={running}
+              sozinha={!conteudo.energia}
+            />
           )}
         </div>
       )}
