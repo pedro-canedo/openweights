@@ -167,8 +167,8 @@ está disponível ali. A 0.25.0 saiu sem o agente, porque não havia runtime pub
 
 Até a 0.27.2, uma sessão sem pasta escolhida abria o agente na pasta pessoal, e com o
 sandbox recomendado (`workspace-write`) o modelo podia escrever em qualquer lugar dela. Ao
-retomar uma conversa cuja pasta tinha sumido, o app caía na pasta pessoal também. Agora o
-agente nunca abre na pasta pessoal (os shells continuam abrindo nela):
+retomar uma conversa cuja pasta tinha sumido, o app caía na pasta pessoal também. Agora uma
+conversa nova nunca abre na pasta pessoal (os shells continuam abrindo nela):
 
 - **Sem projeto, a conversa é avulsa.** `pasta_do_agente` cria `~/OwCLI/<id>`, com
   `<id>` = `AAAAMMDD-HHMMSS-xxxx` (hora em UTC e 4 hex aleatórios). O nome é legível, ordena
@@ -179,6 +179,19 @@ agente nunca abre na pasta pessoal (os shells continuam abrindo nela):
   inteira apagada). Qualquer outra pasta dá
   `owcli-pasta-sumiu: a pasta X não existe mais; recrie-a ou exclua a conversa.`, que a tela
   mostra como um diálogo com **Tentar de novo** e **Excluir a conversa**.
+- **Exceção: as conversas de antes da 0.28.0** gravaram `cwd` = pasta pessoal. Ela existe,
+  então continuar uma delas reabre o agente lá, com o sandbox valendo para a pasta pessoal
+  inteira — é o lugar em que a conversa rodou. Para sair dela, comece uma conversa nova ou
+  num projeto.
+- **Só caminho completo:** `pasta_do_agente` recusa o caminho que não é absoluto aqui (o
+  `/home/…` de um backup do Linux, no Windows, seria lido a partir do disco atual).
+- **A avulsa vazia não fica para trás.** O rollout só nasce na primeira mensagem, então
+  uma aba aberta e fechada sem nada escrito deixaria `~/OwCLI/<id>` vazia e sem conversa
+  que a explique. `apagar_avulsa_vazia` (avulsa, vazia e sem aba viva nela; o
+  `remove_dir` só apaga pasta vazia) roda quando a abertura falha, 3 s depois de fechar
+  a aba (o fechar não espera o processo) e, no arranque, numa faxina das avulsas com mais
+  de 60 s (`owcli_concluir_exclusoes_pendentes`). Uma conversa que rodou nela sem escrever
+  nada também a perde, e tudo bem: ao continuar, a avulsa é recriada.
 
 O que é avulso decide `eh_pasta_avulsa(raiz, caminho)`, uma função pura: filha direta da
 raiz, nome no formato do id, sem `..` nem `.` no caminho, a pasta não pode ser link nem
@@ -204,19 +217,29 @@ conversas antigas, que rodaram na pasta pessoal, ficam soltas e continuam retom�
   com outra caixa também conta). São recusadas a pasta pessoal e qualquer uma que a
   contenha, a raiz do disco, a `~/OwCLI` e o que mora nela exceto `projetos/<nome>` (as
   outras filhas são as avulsas, que o app apaga com a conversa), caminho relativo ou com
-  `..`. O motivo vem no erro `owcli-projeto-pasta: …` e aparece no diálogo.
+  `..`. O motivo vem no erro `owcli-projeto-pasta/<motivo>: …` (`inexistente`, `caminho`,
+  `raiz-do-disco`, `pessoal`, `avulsas`, `contem-owcli`, `de-outro`, `demais`), e a tela
+  o mostra traduzido.
 - **Remover da lista** (`owcli_projeto_remover`) só tira o projeto do banco. **Nunca apaga
   arquivo**, e as conversas dele passam para a lista solta.
 - O backup da configuração leva os projetos (`owcliProjects`: nome e caminho, sem segredo).
-  Na importação, um caminho que não existe nesta máquina entra assim mesmo e aparece como
-  pasta ausente; o que não passaria como projeto é contado em `ignored`.
+  Na importação (`aceita_no_import`), um caminho que não existe nesta máquina entra assim
+  mesmo e aparece como pasta ausente; o caminho completo do outro sistema (`/home/…` no
+  Windows, `C:\…` no Linux) também, desde que sem `..` — aqui ele não é absoluto, então
+  `pastaExiste` é falso e o agente nunca abre nele. O que não passaria como projeto é
+  contado em `ignored`.
+- O slug sai da mesma tabela de letras sem acento nos dois lados (`owcli_projetos::slug` e
+  `slugDoProjeto`, que mostra o caminho antes de criar); acento separado da letra (U+0300 a
+  U+036F) some. Mudou uma, muda a outra: os testes dos dois têm os mesmos casos.
 
 Na barra lateral, a tela tem três listas: **Abertas** (as sessões vivas), **Projetos** e
 **Conversas** (as avulsas e as antigas). Cada projeto é recolhível (o estado fica no
 `localStorage`, em `ow.owcli.projetosAbertos`, como `id → aberto`) e tem um **+** (agente
 novo nele) e um **⋯** com Renomear, Abrir a pasta e Remover da lista. Um projeto cuja pasta
 sumiu (`pastaExiste: false`) aparece com o nome esmaecido e o aviso, sem como abrir agente
-nele. O diálogo do agente troca "Pasta pessoal / Escolher pasta" pelo campo **Projeto**:
+nele; se a pasta some com o diálogo do agente aberto, o diálogo diz isso e não deixa
+**Abrir** cair numa conversa avulsa. O diálogo do agente troca "Pasta pessoal / Escolher
+pasta" pelo campo **Projeto**:
 "Nenhum — conversa avulsa (~/OwCLI/…)" é o padrão, depois os projetos e "+ Novo projeto…".
 Cada abertura do diálogo começa do zero; só o modelo é lembrado.
 
@@ -276,7 +299,9 @@ Só tags estáveis `rust-vX.Y.Z` contam, como o `FORK.md` manda. O
 ## O comando no terminal do sistema
 
 Opt-in, em Configurações (modo Avançado), pelo módulo `lr_owcli::noterminal`. O app mantém um
-ponto estável que aponta para o executável da versão pinada:
+ponto estável que aponta para o executável da versão pinada. Como o `codex` e o `git`, o
+comando roda na pasta atual do terminal (`cd repo && owcli`): nada de pasta avulsa aqui, e o
+"Novo terminal" do app abre na pasta pessoal.
 
 - **Linux e macOS:** `~/.local/bin/owcli`, um link simbólico trocado de uma vez (link
   temporário + `rename`). O link é "nosso" quando o destino está sob `runtimes/owcli/`
@@ -316,7 +341,8 @@ compilam, com o clippy cruzado).
 
 Quem lê as conversas gravadas é o próprio OwCLI: `owcli app-server` fala JSON-RPC, uma
 mensagem por linha, pelo stdio. Cada consulta sobe o processo, faz `initialize`, o pedido
-(`thread/list`, `thread/name/set`, `thread/archive`, `thread/unarchive`, `thread/delete`;
+(`thread/list`, `thread/read`, `thread/name/set`, `thread/archive`, `thread/unarchive`,
+`thread/delete`;
 um por vez, porque o próximo pode depender da resposta) e fecha o stdin, e o processo sai
 sozinho. São 0,1 s, então não há servidor vivo para supervisionar. A lista segue o
 `nextCursor` até 200 conversas, a mais recente primeiro (`updated_at`), e cada uma vem com
@@ -330,49 +356,71 @@ Excluir tem dois tempos, para o Desfazer não depender de guardar a conversa em 
 
 1. **`owcli_arquivar(id)`** chama `thread/archive`, tira a conversa da lista e põe o id no
    setting `owcli.exclusoesPendentes`. A tela mostra o aviso "Conversa … excluída." com
-   **Desfazer** por 8 s. `owcli_desarquivar(id)` (o Desfazer) chama `thread/unarchive`, tira
-   o id das pendentes e devolve a conversa (ou `null`, se não havia arquivada).
+   **Desfazer** por 8 s. `owcli_desarquivar(id)` (o Desfazer) tira o id das pendentes
+   **antes** de chamar `thread/unarchive` e devolve a conversa (ou `null`, se não havia
+   arquivada). Se a volta falhar, a conversa fica arquivada mas fora das pendentes: escondida,
+   nunca apagada sozinha; a tela relê a lista e mostra o erro com **Tentar de novo**.
 2. **`owcli_excluir(id, apagarPasta)`**, quando o aviso expira ou é fechado no "x", chama
    `thread/delete`, que vale também para a conversa arquivada. Em seguida, a pasta da
    conversa só vai junto se for avulsa (`eh_pasta_avulsa`) e nenhuma outra conversa a usar,
    arquivadas inclusive; uma varredura que não terminou deixa a pasta. Vazia, vai sempre; com
-   arquivos, só com `apagarPasta`. Pasta de projeto nunca vai.
+   arquivos, só com `apagarPasta`. Pasta de projeto nunca vai, nem a avulsa com um ponto de
+   montagem dentro (no Linux, o `remove_dir_all` atravessaria um bind, sshfs ou rclone
+   montado ali; `tem_montagem` lê o `/proc/self/mountinfo`). O `thread/delete` tem o prazo
+   dele, e a varredura vem depois com outro: se ela falhar ou estourar, o delete já feito
+   não vira erro — a conversa sai das pendentes e a pasta fica.
 
-Antes do segundo tempo, a tela chama `owcli_pasta_resumo(caminho)`, que conta arquivos e
-bytes sem seguir links e diz se a pasta é avulsa. Se ela é avulsa e tem arquivos, a tela
-pergunta "Apagar também a pasta?" com os números, e o foco começa em **Manter pasta**;
-fechar a pergunta mantém a pasta. A exclusão e a pergunta moram fora do componente da tela
-(a pergunta usa o `confirmar()` global), porque o Desfazer pode expirar com a tela fechada.
+Antes do segundo tempo, a tela chama `owcli_pasta_resumo(caminho)` (só para a pasta com
+cara de avulsa), que primeiro decide se a pasta é avulsa e só então conta arquivos e bytes,
+sem seguir links: a pasta pessoal das conversas antigas ou um repositório com `node_modules`
+nunca são percorridos. Se ela é avulsa e tem arquivos, a tela pergunta "Apagar também a
+pasta de “…”?" com os números, e o foco começa em **Manter pasta**; fechar a pergunta mantém
+a pasta. A exclusão e a pergunta moram fora do componente da tela (a pergunta usa o
+`confirmar()` global), porque o Desfazer pode expirar com a tela fechada. As perguntas do
+`confirmar()` fazem fila: duas exclusões que expiram juntas perguntam uma de cada vez, e a
+pergunta que entra no lugar de outra ignora cliques por 400 ms. Com a fila de avisos cheia,
+sai primeiro o aviso sem ação, então um Desfazer não termina antes do prazo por causa de
+avisos comuns.
 
 Se o app fechar antes de o aviso expirar, a conversa fica arquivada e pendente. No arranque,
 `iniciarTerminais` chama `owcli_concluir_exclusoes_pendentes`, que termina de apagar o que
-ficou, **sem apagar pasta com arquivos** (ninguém foi perguntado); se alguma ficou, a tela
-avisa. Assim nunca sobra conversa arquivada por outro caminho.
+ficou **e ainda está arquivado** (uma varredura de `thread/list` com `archived: true`): a
+pendente que alguém desarquivou — o `owcli` do terminal, ou um Desfazer cuja resposta se
+perdeu — só sai das pendentes. Sem a lista inteira das arquivadas, nada se apaga. Pasta com
+arquivos não é apagada (ninguém foi perguntado); se alguma ficou, a tela avisa. Assim nunca
+sobra conversa arquivada por outro caminho.
 
 Uma conversa que uma aba viva pode estar escrevendo não é arquivada nem excluída: a aba
 retomou aquele id, está na mesma pasta avulsa, ou a conversa nasceu na mesma pasta depois
-de a aba abrir (o lançamento de cada aba do agente fica guardado para isso). O erro é
-`owcli-aba-aberta: …`, e a tela pede para fechar a aba antes.
+de a aba abrir (o lançamento de cada aba do agente fica guardado para isso). A conversa
+mais velha que uma aba passou a escrever pelo `/resume` da TUI o app não vê; quem a protege é
+a trava de escrita do OwCLI, que faz o `thread/archive` e o `thread/delete` recusarem a
+conversa com escritor vivo ("already has an active writer") antes de mexer em arquivo. Nos
+dois casos o erro é `owcli-aba-aberta: …`, e a tela pede para fechar a aba antes. Um segundo
+Delete com o primeiro ainda arquivando não repete o pedido, e o foco passa à conversa
+vizinha em vez de cair no `body`.
 
 | Comando | O que faz |
 |---|---|
 | `terminal_abrir_owcli { pedido }` | sem pasta, cria a avulsa; ao retomar, `owcli-pasta-sumiu:` se a pasta (não avulsa) sumiu |
 | `owcli_historico` | até 200 conversas, com `arquivada: false` |
 | `owcli_projetos` | os projetos por nome (sem caixa), com `pastaExiste` |
-| `owcli_projeto_criar { nome, pasta? }` | sem pasta, `~/OwCLI/projetos/<slug>`; erros `owcli-projeto-nome:` e `owcli-projeto-pasta:` |
+| `owcli_projeto_criar { nome, pasta? }` | sem pasta, `~/OwCLI/projetos/<slug>`; erros `owcli-projeto-nome/<motivo>:` e `owcli-projeto-pasta/<motivo>:` |
 | `owcli_projeto_renomear { id, nome }` | `owcli-projeto-inexistente:` se ele saiu da lista |
 | `owcli_projeto_remover { id }` | tira da lista; nunca apaga arquivo |
 | `owcli_arquivar { id }` | primeiro tempo do excluir; `owcli-aba-aberta:`, `owcli-conversa-inexistente:` |
-| `owcli_desarquivar { id }` | o Desfazer; `null` se não havia arquivada |
-| `owcli_excluir { id, apagarPasta }` | apaga de vez e, pela regra acima, a pasta avulsa |
-| `owcli_pasta_resumo { caminho }` | `{ arquivos, bytes, avulsa }`; pasta inexistente dá zero |
-| `owcli_concluir_exclusoes_pendentes` | no arranque; pasta com arquivos fica |
+| `owcli_desarquivar { id }` | o Desfazer; sai das pendentes antes; `null` se não havia arquivada |
+| `owcli_excluir { id, apagarPasta }` | apaga de vez e, pela regra acima, a pasta avulsa; `owcli-pasta-ficou:` se a pasta não saiu |
+| `owcli_pasta_resumo { caminho }` | `{ arquivos, bytes, avulsa }`; só a avulsa é contada, qualquer outra dá zero |
+| `owcli_concluir_exclusoes_pendentes` | no arranque; só a que ainda está arquivada; pasta com arquivos fica; faxina das avulsas vazias |
 
 Os erros que a tela reconhece começam por um código (`codigo: texto`), como o
-`owcli-not-installed:` de antes; `motivoDoOwcli` os traduz, e o que o backend explica caso a
-caso (o motivo de recusar uma pasta) aparece como ele escreveu. Se o `remove_dir_all` falhar
-depois de a conversa já ter sido apagada, o erro é "a conversa foi excluída, mas a pasta
-ficou: …".
+`owcli-not-installed:` de antes, ou `codigo/motivo: texto` quando a família tem casos
+(`owcli-projeto-pasta/pessoal: …`). `motivoDoOwcli` os traduz pelo código e pelo motivo; a
+frase em português do backend fica para o log e para um motivo que a tela ainda não
+conheça. Se o `remove_dir_all` falhar depois de a conversa já ter sido apagada, o erro é
+`owcli-pasta-ficou: <erro do sistema>`, que a tela diz como "a conversa foi excluída, mas a
+pasta ficou".
 
 ## Testes
 

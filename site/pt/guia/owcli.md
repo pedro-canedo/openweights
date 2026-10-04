@@ -85,13 +85,14 @@ acompanhar o que ele está pesando e para onde vai. O
 
 ## Projetos e pastas
 
-O agente nunca abre na sua pasta pessoal. Com o sandbox recomendado, ele lê e
-edita a pasta em que trabalha, e a pasta pessoal inteira era espaço demais.
-Agora cada conversa tem um lugar só dela, ou o de um projeto:
+Uma conversa nova nunca abre na sua pasta pessoal. Com o sandbox recomendado,
+o agente lê e edita a pasta em que trabalha, e a pasta pessoal inteira era
+espaço demais. Agora cada conversa tem um lugar só dela, ou o de um projeto:
 
 - **Conversa avulsa.** Sem projeto, o app cria uma pasta nova em
   `~/OwCLI`, com a data e a hora no nome (por exemplo,
-  `~/OwCLI/20261004-142310-a3f9`). Ela é só daquela conversa.
+  `~/OwCLI/20261004-142310-a3f9`). Ela é só daquela conversa. Se você
+  abrir o agente e fechar sem escrever nada, a pasta vazia some sozinha.
 - **Projeto.** Um nome e uma pasta, que juntam as conversas feitas nela. O
   **+** ao lado de **Projetos** cria um: com uma pasta nova em
   `~/OwCLI/projetos/<nome>` (o padrão) ou com uma pasta que já existe, como o
@@ -106,11 +107,14 @@ conversas dele passam para **Conversas**. Um projeto cuja pasta foi apagada ou
 movida aparece esmaecido, com um aviso, até você recriar a pasta ou removê-lo.
 
 As conversas antigas, de antes dos projetos, que rodaram na pasta pessoal,
-continuam em **Conversas** e podem ser retomadas.
+continuam em **Conversas** e podem ser retomadas — e, ao continuar, o agente
+volta a abrir na pasta pessoal, onde elas rodaram. Para trabalhar com o sandbox
+restrito a uma pasta, comece uma conversa nova ou num projeto.
 
 O backup da configuração (Configurações) leva os projetos: o nome e o caminho
-de cada um. Numa máquina em que a pasta não existe, o projeto entra assim mesmo
-e aparece com o aviso.
+de cada um. Numa máquina em que a pasta não existe — inclusive a de outro
+sistema, como um backup do Linux importado no Windows —, o projeto entra assim
+mesmo e aparece com o aviso.
 
 ## Histórico
 
@@ -169,6 +173,11 @@ Em **Configurações → OwCLI no terminal do sistema** (modo Avançado), **Ativ
 comando owcli** deixa o agente disponível em qualquer terminal, com os mesmos
 modelos da tela OwCLI e a mesma casa (`~/.owcli`), onde ficam as conversas. Nada muda no seu terminal sem esse
 clique, e **Desativar** desfaz só o que o app fez.
+
+Como o `git`, o comando trabalha na pasta em que o terminal está: entre na
+pasta do trabalho com `cd` antes de rodar `owcli`. O **Novo terminal** da tela
+OwCLI abre na pasta pessoal, e rodar o agente ali dá a ele a pasta pessoal
+inteira.
 
 - **Linux e macOS:** um link em `~/.local/bin/owcli` para a versão instalada. Se
   já existir um arquivo com esse nome que não é do OpenWeights, o app avisa e não

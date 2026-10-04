@@ -84,13 +84,16 @@ weighing and where it is heading. The [logs panel](/integrations/local-api#seein
 
 ## Projects and folders
 
-The agent never opens in your home folder. With the recommended sandbox it
-reads and edits the folder it works in, and your whole home folder was too much
-room. Now every conversation has a place of its own, or a project's:
+A new conversation never opens in your home folder. With the recommended
+sandbox the agent reads and edits the folder it works in, and your whole home
+folder was too much room. Now every conversation has a place of its own, or a
+project's:
 
 - **Standalone conversation.** With no project, the app creates a new folder
   in `~/OwCLI`, with the date and time in its name (for example,
   `~/OwCLI/20261004-142310-a3f9`). It belongs to that conversation alone.
+  If you open the agent and close it without writing anything, the empty
+  folder goes away on its own.
 - **Project.** A name and a folder that group the conversations held in it.
   The **+** next to **Projects** creates one: with a new folder at
   `~/OwCLI/projetos/<name>` (the default) or with a folder that already
@@ -107,11 +110,14 @@ deleted or moved shows dimmed, with a notice, until you recreate the folder or
 remove it.
 
 Older conversations, from before projects, that ran in your home folder stay in
-**Conversations** and can still be continued.
+**Conversations** and can still be continued — and when you continue one, the
+agent opens in your home folder again, where it ran. To work with the sandbox
+limited to one folder, start a new conversation or one in a project.
 
 The configuration backup (Settings) carries the projects: each one's name and
-path. On a machine where the folder does not exist, the project comes in anyway
-and shows the notice.
+path. On a machine where the folder does not exist — including one from another
+system, such as a Linux backup imported on Windows —, the project comes in
+anyway and shows the notice.
 
 ## History
 
@@ -170,6 +176,11 @@ In **Settings → OwCLI in the system terminal** (Advanced mode), **Turn on the
 owcli command** makes the agent available in any terminal, with the same models as
 the OwCLI screen and the same home (`~/.owcli`), where conversations are kept. Nothing changes in your terminal
 without that click, and **Turn off** undoes only what the app did.
+
+Like `git`, the command works in the folder the terminal is in: `cd` into the
+folder of the work before running `owcli`. The OwCLI screen's **New terminal**
+opens in your home folder, and running the agent there gives it your whole home
+folder.
 
 - **Linux and macOS:** a link at `~/.local/bin/owcli` to the installed version.
   If a file with that name already exists and is not OpenWeights', the app says
