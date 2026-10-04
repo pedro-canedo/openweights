@@ -10,6 +10,20 @@ which is the single source this file, the GitHub release body and the site all
 come from. Entries below the marker further down were recovered from the
 published releases and the version commits, and are kept as history.
 
+## [0.28.0] — 2026-10-04
+
+**Fixed**
+
+- **The OwCLI agent never opens in your home folder again.** With no folder chosen, it opened in your home folder and, with the recommended sandbox (read and edit the folder), could write anywhere in it; continuing a conversation whose folder was gone landed there too. Now a conversation with no project gets a new folder of its own, `~/OwCLI/<date-time-xxxx>`. When continuing, a missing standalone folder is recreated; any other gives a notice with **Try again** and **Delete the conversation**, instead of opening somewhere else. Plain terminals still open in your home folder.
+
+**OwCLI**
+
+- **Projects**, as on claude.ai: a name and a folder that group the conversations held in it. The folder can be new (`~/OwCLI/projetos/<name>`) or one that already exists, such as a repository. The sidebar now has **Open**, **Projects** (collapsible, with **+** to open an agent in the project and **⋯** with Rename, Open the folder and Remove from list) and **Conversations**. Removing a project only takes it off the list: no file is deleted. A project whose folder is gone shows dimmed, with a notice.
+- The agent dialog swaps the folder for a **Project** field ("None — standalone conversation" is the default, and you can create a project right there). Every opening starts fresh: approval and sandbox no longer leak from the previous time.
+- **Delete a conversation** (the ⋯ menu, right click or Delete): it goes away at once and a notice offers **Undo** for 8 seconds. An empty standalone folder goes with it; if the agent left files in it, the app asks first, saying how many and how much space they take. A project's folder is never deleted. If the app closes before the notice goes away, the deletion finishes on the next launch, without deleting a folder that has files. A conversation open in a tab cannot be deleted.
+- History shows up to 200 conversations (it was 50) and is also reread when a new agent session starts.
+- The configuration backup carries OwCLI projects (name and path).
+
 ## [0.27.2] — 2026-09-29
 
 - **The OwCLI agent recovers when the model is cut off in the middle of a tool call.** On a big task (a whole file written at once), generation could stop in the middle of a call's arguments. The engine hands that call back as if it were complete, the agent keeps it in its history and, from then on, every request got HTTP 500 (`Failed to parse tool call arguments as JSON`): the screen sat on "We're currently experiencing high demand" and even "continue" did nothing. Now the app replaces the cut-off call, in the history, with a notice that keeps the start of what the model wrote; the model sees the call did not run and redoes it in smaller pieces. Reproduced with the real llama-server.

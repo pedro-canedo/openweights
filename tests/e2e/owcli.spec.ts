@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 // A tela do OwCLI no navegador, com o shell simulado de lib/terminals.ts.
@@ -514,4 +514,98 @@ test("continuar uma conversa cuja pasta sumiu explica e oferece excluir", async 
     "Migração do banco",
   );
   await expect(page.getByRole("button", { name: "Desfazer" })).toBeVisible();
+});
+
+// ------------------------------------------- o Desfazer que expira ---
+//
+// O aviso conta 8 s pelo relógio da página. Com o relógio do Playwright, o
+// teste pula esse tempo em vez de esperar por ele.
+
+/** As pastas que a simulação ainda tem (criadas ou "escritas"). */
+const pastasDaSimulacao = (page: Page) =>
+  page.evaluate(() => (globalThis as { __owcliPastas?: () => string[] }).__owcliPastas?.() ?? []);
+
+/** Abre a página com o relógio do Playwright no lugar do da página. */
+async function comRelogio(page: Page) {
+  await page.clock.install();
+  await page.reload();
+  await page.getByRole("button", { name: "OwCLI", exact: true }).click();
+}
+
+/** Exclui pelo menu da conversa e deixa o Desfazer passar sem tocar nele. */
+async function excluirEDeixarExpirar(page: Page, item: Locator) {
+  await item.getByRole("button", { name: /^Ações da conversa/ }).click();
+  await page.getByRole("menuitem", { name: "Excluir" }).click();
+  await expect(item).toHaveCount(0);
+  const desfazer = page.getByRole("button", { name: "Desfazer" });
+  await expect(desfazer).toBeVisible();
+  // O aviso pausa com o ponteiro ou o foco em cima; longe dele, ele corre.
+  await page.mouse.move(0, 0);
+  await page.clock.fastForward(8_400);
+  await expect(desfazer).toHaveCount(0);
+}
+
+test("o Desfazer expira: apaga de vez e a pasta avulsa vazia vai junto, sem perguntar", async ({ page }) => {
+  await comRelogio(page);
+  await page.getByRole("button", { name: "Abrir o agente OwCLI" }).click();
+  await conversar(page, "explique o projeto");
+  const pasta = await page.locator("[data-sessao]").first().getAttribute("title");
+  expect(pasta).toMatch(/^\/home\/voce\/OwCLI\/\d{8}-\d{6}-[0-9a-f]{4}$/);
+  expect(await pastasDaSimulacao(page)).toContain(pasta);
+
+  const conversas = page.getByRole("region", { name: "Conversas" });
+  const item = conversas.getByRole("listitem").filter({ hasText: "explique o projeto" });
+  await expect(item).toHaveCount(1);
+  await excluirEDeixarExpirar(page, item);
+
+  // Vazia, a pasta vai sem pergunta nenhuma.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => pastasDaSimulacao(page)).not.toContain(pasta);
+  // Relida do backend ao voltar à tela, a lista continua sem ela.
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "OwCLI", exact: true }).click();
+  await expect(conversas.getByRole("listitem")).toHaveCount(2);
+  await expect(conversas).not.toContainText("explique o projeto");
+});
+
+test("o Desfazer expira com a pasta cheia: pergunta, e Manter pasta a guarda", async ({ page }) => {
+  await comRelogio(page);
+  await page.getByRole("button", { name: "Abrir o agente OwCLI" }).click();
+  await conversar(page, "escreva os testes do parser");
+  const pasta = await page.locator("[data-sessao]").first().getAttribute("title");
+
+  const conversas = page.getByRole("region", { name: "Conversas" });
+  const item = conversas.getByRole("listitem").filter({ hasText: "escreva os testes do parser" });
+  await excluirEDeixarExpirar(page, item);
+
+  const pergunta = page.getByRole("dialog", { name: "Apagar também a pasta?" });
+  await expect(pergunta).toContainText(pasta!);
+  await expect(pergunta).toContainText("12 arquivos");
+  await pergunta.getByRole("button", { name: "Manter pasta" }).click();
+  await expect(pergunta).toBeHidden();
+  // A conversa foi embora; a pasta, com o que o agente escreveu, ficou.
+  await expect(item).toHaveCount(0);
+  await expect.poll(() => pastasDaSimulacao(page)).toContain(pasta);
+});
+
+test("o Desfazer expira numa conversa de projeto: a pasta do projeto fica", async ({ page }) => {
+  await comRelogio(page);
+  const projetos = page.getByRole("region", { name: "Projetos" });
+  await projetos.getByRole("button", { name: "Novo projeto" }).click();
+  const dialogo = page.getByRole("dialog", { name: "Novo projeto" });
+  await dialogo.getByLabel("Nome do projeto").fill("Docs");
+  await dialogo.getByLabel("Nome do projeto").press("Enter");
+  await expect(dialogo).toBeHidden();
+
+  await projetos.getByRole("button", { name: "Novo agente em Docs" }).click();
+  await conversar(page, "escreva o guia de instalação");
+  const doProjeto = projetos.getByRole("list", { name: "Conversas de Docs" });
+  const item = doProjeto.getByRole("listitem").filter({ hasText: "escreva o guia de instalação" });
+  await expect(item).toHaveCount(1);
+  await excluirEDeixarExpirar(page, item);
+
+  // Pasta de projeto nunca é do app para apagar: nem pergunta.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await pastasDaSimulacao(page)).toContain("/home/voce/OwCLI/projetos/docs");
+  await expect(projetos.getByRole("button", { name: "Docs", exact: true })).toBeVisible();
 });

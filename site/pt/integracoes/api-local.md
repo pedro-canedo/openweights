@@ -252,7 +252,7 @@ API mascarada; **Mostrar o INI na pasta** abre o arquivo.
 ## Backup da configuração
 
 **Configurações › Backup da configuração** exporta o que você ajustou — servidor,
-perfis por modelo, presets, fontes — em JSON, e importa em outra máquina.
+perfis por modelo, presets, fontes, projetos do OwCLI — em JSON, e importa em outra máquina.
 Importar mescla (o que o arquivo traz substitui o que existe) e pergunta antes,
 dizendo o que há no arquivo. A chave da API, a da OpenRouter e o token do
 Hugging Face ficam de fora, a menos que você marque a caixa; aí o arquivo é tão

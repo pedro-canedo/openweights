@@ -13,7 +13,8 @@ interface dele, por enquanto, é em inglês.
 
 ## A tela
 
-À esquerda ficam as sessões abertas. Cada uma mostra o título que o programa
+À esquerda ficam três listas: **Abertas** (as sessões que estão rodando),
+**Projetos** e **Conversas**. Cada sessão aberta mostra o título que o programa
 deu ao terminal, a pasta onde está e um ponto de estado: verde enquanto roda,
 apagado quando terminou (com o código de saída), amarelo quando precisa de
 você. As setas do teclado andam pela lista.
@@ -40,13 +41,17 @@ ou o mesmo comando na paleta, Ctrl+K) pergunta quatro coisas antes de abrir:
 
 - **Modelo**: os modelos que o OpenWeights sabe servir agora, agrupados por
   fonte. A escolha fica lembrada para a próxima sessão.
-- **Pasta de trabalho**: a pasta pessoal, ou a que você escolher.
+- **Projeto**: *Nenhum — conversa avulsa (~/OwCLI/…)*, o padrão, ou um dos
+  seus projetos, ou **+ Novo projeto…** para criar um ali mesmo. Veja
+  [Projetos e pastas](#projetos-e-pastas).
 - **Quando pedir sua aprovação**: *quando precisar* (recomendado), *antes de
   qualquer comando* ou *nunca*.
 - **O que ele pode fazer**: *ler e editar a pasta* (recomendado), *só ler* ou
   *tudo, sem limites*.
 
 Lá dentro, o `/model` troca de modelo na mesma conversa, entre todas as fontes.
+Cada abertura do diálogo começa do zero: só o modelo fica lembrado, e a
+aprovação e o sandbox voltam ao recomendado.
 
 ### Instalar o agente
 
@@ -78,12 +83,64 @@ acompanhar o que ele está pesando e para onde vai. O
 [painel de logs](/pt/integracoes/api-local#vendo-o-que-esta-rodando)
 (`Ctrl+Shift+L`) mostra o lado do motor: tokens gerados e velocidade.
 
+## Projetos e pastas
+
+O agente nunca abre na sua pasta pessoal. Com o sandbox recomendado, ele lê e
+edita a pasta em que trabalha, e a pasta pessoal inteira era espaço demais.
+Agora cada conversa tem um lugar só dela, ou o de um projeto:
+
+- **Conversa avulsa.** Sem projeto, o app cria uma pasta nova em
+  `~/OwCLI`, com a data e a hora no nome (por exemplo,
+  `~/OwCLI/20261004-142310-a3f9`). Ela é só daquela conversa.
+- **Projeto.** Um nome e uma pasta, que juntam as conversas feitas nela. O
+  **+** ao lado de **Projetos** cria um: com uma pasta nova em
+  `~/OwCLI/projetos/<nome>` (o padrão) ou com uma pasta que já existe, como o
+  repositório em que você trabalha. A pasta pessoal, a raiz do disco e a
+  própria `~/OwCLI` não podem ser pasta de projeto, e o diálogo diz por quê.
+
+Cada projeto na lista se abre e se recolhe com um clique, e a escolha fica
+lembrada. Ao passar o mouse, o **+** do projeto abre um agente já nele, e o
+**⋯** oferece **Renomear**, **Abrir a pasta** e **Remover da lista**. Remover
+só tira o projeto da lista: a pasta e os arquivos ficam como estão, e as
+conversas dele passam para **Conversas**. Um projeto cuja pasta foi apagada ou
+movida aparece esmaecido, com um aviso, até você recriar a pasta ou removê-lo.
+
+As conversas antigas, de antes dos projetos, que rodaram na pasta pessoal,
+continuam em **Conversas** e podem ser retomadas.
+
+O backup da configuração (Configurações) leva os projetos: o nome e o caminho
+de cada um. Numa máquina em que a pasta não existe, o projeto entra assim mesmo
+e aparece com o aviso.
+
 ## Histórico
 
-Abaixo das sessões abertas ficam as conversas que o OwCLI gravou. Cada uma
-mostra o nome (ou o começo da primeira mensagem), quando foi e em que pasta.
-Clicar continua a conversa numa sessão nova, na pasta dela e com o modelo
-dela, se ele ainda estiver disponível. O lápis dá um nome à conversa.
+As conversas que o OwCLI gravou ficam no projeto delas ou, as que não são de
+projeto nenhum, em **Conversas**. Cada uma mostra o nome (ou o começo da
+primeira mensagem) e quando foi. Clicar continua a conversa numa sessão nova,
+na pasta dela e com o modelo dela, se ele ainda estiver disponível. O **⋯** (ou
+o botão direito) oferece **Continuar**, **Renomear** e **Excluir**. A lista
+mostra até as 200 conversas mais recentes.
+
+Se a pasta de uma conversa avulsa sumiu, continuar a recria. Se era a pasta de
+um projeto, ou outra qualquer, o app não abre o agente em outro lugar: ele diz
+que a pasta não existe mais e oferece **Tentar de novo** (depois de recriá-la)
+ou **Excluir a conversa**.
+
+### Excluir uma conversa
+
+**Excluir** (no menu, ou a tecla Delete com a conversa em foco) tira a
+conversa da lista na hora, e um aviso oferece **Desfazer** por 8 segundos.
+Passado esse tempo (ou fechado o aviso), ela é apagada de vez.
+
+A pasta avulsa da conversa vai junto quando está vazia. Se o agente deixou
+arquivos nela, o app pergunta antes, com quantos são e quanto ocupam: **Manter
+pasta** ou **Apagar**. A pasta de um projeto nunca é apagada, nem uma pasta que
+outra conversa ainda usa.
+
+Uma conversa aberta numa aba não pode ser excluída: feche a aba antes. Se o app
+fechar antes de o aviso sumir, a exclusão termina na próxima vez que ele abrir,
+sem apagar pasta com arquivos (ninguém foi perguntado); o app avisa quantas
+pastas ficaram.
 
 ## Quando ele precisa de você
 
@@ -133,4 +190,5 @@ comando; fechado, o `owcli` diz isso e sai.
 - Telemetria, envio de feedback, checagem de versão e os recursos que falam
   com serviços da OpenAI vêm desligados.
 - As conversas e as configurações do OwCLI moram na casa dele (`~/.owcli`),
-  separadas de qualquer Codex instalado na mesma máquina.
+  separadas de qualquer Codex instalado na mesma máquina. As pastas em que ele
+  trabalha (as avulsas e as dos projetos novos) ficam em `~/OwCLI`.

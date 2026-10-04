@@ -40,12 +40,18 @@ lançador define `OWCLI=1`, então os testes e snapshots do upstream não mudam.
 | Estado e instalação do runtime | `owcli_status`, `owcli_instalar` (evento `owcli-runtime`) |
 | Pacote do runtime por sistema | `.github/workflows/owcli-runtime.yml`, pré-release `owcli-runtime-<rev8>-v<n>` |
 | Histórico | `src-tauri/src/owcli_historico.rs` |
+| Arquivar, desarquivar, excluir, resumo da pasta | `src-tauri/src/commands_owcli.rs` |
+| Pasta do agente (`~/OwCLI`, avulsa, retomar) | `src-tauri/src/commands_terminal.rs` (`raiz_owcli`, `pasta_do_agente`, `eh_pasta_avulsa`) |
+| Projetos | `src-tauri/src/owcli_projetos.rs`, tabela `owcli_projects` (`lr_store`) |
+| Agrupamento por projeto, erros `owcli-*` em palavras | `src/lib/owcliConversas.ts` |
 | Catálogo compartilhado com o AgenticOw | `src-tauri/src/catalogo.rs` |
 | Tela | `src/screens/OwCLI.tsx`, estado em `src/lib/terminals.ts` |
 | Cartões "escolha o cérebro" | `src/components/agents/CartoesDasFontes.tsx` |
 | Casa do OwCLI (conversas, config) | `OWCLI_HOME`, padrão `~/.owcli` |
-| Settings | `owcli.ativo` (já foi usado), `owcli.token` (token do gateway) |
+| Pastas em que o agente trabalha | `~/OwCLI` (`OW_OWCLI_RAIZ` só em build debug) |
+| Settings | `owcli.ativo` (já foi usado), `owcli.token` (token do gateway), `owcli.exclusoesPendentes` |
 | Porta do gateway | preferida 11740, caminho `/owcli/v1` |
+| Sincronizar com o upstream | skill `.claude/skills/owcli-atualizar-upstream`, `scripts/owcli-upstream.py`, `.github/workflows/owcli-upstream-check.yml` |
 
 ## Terminais
 
@@ -157,6 +163,63 @@ instalado, abre o diálogo acima; com pacote para a máquina mas sem instalar, o
 instalação com o tamanho (só baixa se a pessoa aceitar); sem pacote, diz que o agente não
 está disponível ali. A 0.25.0 saiu sem o agente, porque não havia runtime publicado.
 
+## A pasta de cada conversa
+
+Até a 0.27.2, uma sessão sem pasta escolhida abria o agente na pasta pessoal, e com o
+sandbox recomendado (`workspace-write`) o modelo podia escrever em qualquer lugar dela. Ao
+retomar uma conversa cuja pasta tinha sumido, o app caía na pasta pessoal também. Agora o
+agente nunca abre na pasta pessoal (os shells continuam abrindo nela):
+
+- **Sem projeto, a conversa é avulsa.** `pasta_do_agente` cria `~/OwCLI/<id>`, com
+  `<id>` = `AAAAMMDD-HHMMSS-xxxx` (hora em UTC e 4 hex aleatórios). O nome é legível, ordena
+  por data e nunca colide com `projetos/`. A pasta nasce com `create_dir`, que falha se ela
+  já existe: duas abas abertas no mesmo segundo nunca dividem a pasta.
+- **Com pasta (a de um projeto)**, ela precisa existir, como antes.
+- **Retomar com a pasta sumida:** se ela era avulsa, o app a recria (até com a `~/OwCLI`
+  inteira apagada). Qualquer outra pasta dá
+  `owcli-pasta-sumiu: a pasta X não existe mais; recrie-a ou exclua a conversa.`, que a tela
+  mostra como um diálogo com **Tentar de novo** e **Excluir a conversa**.
+
+O que é avulso decide `eh_pasta_avulsa(raiz, caminho)`, uma função pura: filha direta da
+raiz, nome no formato do id, sem `..` nem `.` no caminho, a pasta não pode ser link nem
+junção, e o pai e a raiz são canonicalizados (o que também resolve a caixa no Windows). Ela
+é a **única porta** para o app apagar uma pasta: só a avulsa sai junto com a conversa.
+
+A raiz `~/OwCLI` vem de `app.path().home_dir()`. Num build debug, `OW_OWCLI_RAIZ` a troca
+por uma pasta de teste; no app publicado a variável é ignorada.
+
+## Projetos
+
+Um projeto é um nome e uma pasta, guardados na tabela `owcli_projects` do banco do app
+(`id`, `name`, `path UNIQUE`, `created_at`). A conversa de um projeto abre com `--cd` na
+pasta dele, então o `cwd` gravado pelo OwCLI é exatamente essa pasta, e o agrupamento é
+feito na tela (`agruparConversas`, em `owcliConversas.ts`) comparando os caminhos escritos
+de um jeito só: barras normais, sem o `\\?\` e, no Windows, sem caixa. Nada é migrado: as
+conversas antigas, que rodaram na pasta pessoal, ficam soltas e continuam retomáveis.
+
+- **Pasta nova:** sem pasta, `owcli_projeto_criar` cria `~/OwCLI/projetos/<slug>` (o slug
+  é o nome em minúsculas, sem acento, só letras, números e `-`), com `-2`, `-3`… se a pasta
+  já existir no disco ou na lista.
+- **Pasta existente:** ela precisa existir e não ser de outro projeto (a mesma pasta escrita
+  com outra caixa também conta). São recusadas a pasta pessoal e qualquer uma que a
+  contenha, a raiz do disco, a `~/OwCLI` e o que mora nela exceto `projetos/<nome>` (as
+  outras filhas são as avulsas, que o app apaga com a conversa), caminho relativo ou com
+  `..`. O motivo vem no erro `owcli-projeto-pasta: …` e aparece no diálogo.
+- **Remover da lista** (`owcli_projeto_remover`) só tira o projeto do banco. **Nunca apaga
+  arquivo**, e as conversas dele passam para a lista solta.
+- O backup da configuração leva os projetos (`owcliProjects`: nome e caminho, sem segredo).
+  Na importação, um caminho que não existe nesta máquina entra assim mesmo e aparece como
+  pasta ausente; o que não passaria como projeto é contado em `ignored`.
+
+Na barra lateral, a tela tem três listas: **Abertas** (as sessões vivas), **Projetos** e
+**Conversas** (as avulsas e as antigas). Cada projeto é recolhível (o estado fica no
+`localStorage`, em `ow.owcli.projetosAbertos`, como `id → aberto`) e tem um **+** (agente
+novo nele) e um **⋯** com Renomear, Abrir a pasta e Remover da lista. Um projeto cuja pasta
+sumiu (`pastaExiste: false`) aparece com o nome esmaecido e o aviso, sem como abrir agente
+nele. O diálogo do agente troca "Pasta pessoal / Escolher pasta" pelo campo **Projeto**:
+"Nenhum — conversa avulsa (~/OwCLI/…)" é o padrão, depois os projetos e "+ Novo projeto…".
+Cada abertura do diálogo começa do zero; só o modelo é lembrado.
+
 ## O runtime e os pins
 
 `binario()` procura, nesta ordem, `OW_OWCLI_BIN` (build de desenvolvimento do fork) e o
@@ -187,6 +250,28 @@ antes de publicar, só em build de desenvolvimento: `OW_OWCLI_PINS=<outro pins.j
    publica a pré-release (nunca a latest, que é de onde o updater lê) com o `pins.json`.
 3. Copiar esse `pins.json` para `src-tauri/crates/owcli/pins.json`. O teste
    `os_pins_embutidos_sao_validos` confere tag, revisão, nomes, hashes e tamanhos.
+
+Antes do pin vem a sincronização do fork com o upstream, e ela tem roteiro próprio: a skill
+`.claude/skills/owcli-atualizar-upstream` (versionada aqui, porque mexe nos dois
+repositórios) guia do relatório até o pin novo, parando para pedir o ok antes de cada push,
+do merge na main do fork, do `publish=true` e da release. O relatório é do
+`scripts/owcli-upstream.py`, só com a stdlib e só leitura (o único efeito no fork é buscar as
+tags `rust-v*`):
+
+- `status [--fork …] [--alvo rust-vX.Y.Z]` acha a base do fork (a tag estável mais nova que é
+  ancestral de HEAD) e, para a tag alvo, mostra os commits que ela traz, os arquivos da tabela
+  "Como reaplicar" do `FORK.md` que mudaram, os conflitos previstos (`git merge-tree`, sem
+  tocar no working tree), as features novas cruzadas com a lista de `--disable` do
+  `ow-launch`, workflows/`dependabot`/`CODEOWNERS` novos, o `model-provider`, o formato do
+  pedido Responses que o `lr_owgw::reescritas` assume e os métodos `thread/*` do app-server
+  que o histórico usa. Sai 0 em dia e 10 com atualização.
+- `marcadores [--rev …]` conta os comentários `OwCLI (fork)`, para conferir depois do merge
+  que nenhum ponto editado se perdeu.
+
+Só tags estáveis `rust-vX.Y.Z` contam, como o `FORK.md` manda. O
+`.github/workflows/owcli-upstream-check.yml` roda toda semana, compara a estável mais nova do
+`openai/codex` com a "Base atual" do `FORK.md` e abre, atualiza ou fecha uma única issue
+"OwCLI: rust-vX.Y.Z disponível". Ele nunca faz merge.
 
 ## O comando no terminal do sistema
 
@@ -231,9 +316,63 @@ compilam, com o clippy cruzado).
 
 Quem lê as conversas gravadas é o próprio OwCLI: `owcli app-server` fala JSON-RPC, uma
 mensagem por linha, pelo stdio. Cada consulta sobe o processo, faz `initialize`, o pedido
-(`thread/list` ou `thread/name/set`) e fecha o stdin, e o processo sai sozinho. São 0,1 s,
-então não há servidor vivo para supervisionar. Continuar uma conversa é
-`owcli resume <id>` numa sessão nova, com o modelo dela se ainda estiver no catálogo.
+(`thread/list`, `thread/name/set`, `thread/archive`, `thread/unarchive`, `thread/delete`;
+um por vez, porque o próximo pode depender da resposta) e fecha o stdin, e o processo sai
+sozinho. São 0,1 s, então não há servidor vivo para supervisionar. A lista segue o
+`nextCursor` até 200 conversas, a mais recente primeiro (`updated_at`), e cada uma vem com
+`arquivada: false`. Ela é relida ao sair de uma sessão do agente e também quando uma sessão
+nova começa. Continuar uma conversa é `owcli resume <id>` numa sessão nova, com o modelo dela
+se ainda estiver no catálogo.
+
+### Excluir com Desfazer
+
+Excluir tem dois tempos, para o Desfazer não depender de guardar a conversa em outro lugar:
+
+1. **`owcli_arquivar(id)`** chama `thread/archive`, tira a conversa da lista e põe o id no
+   setting `owcli.exclusoesPendentes`. A tela mostra o aviso "Conversa … excluída." com
+   **Desfazer** por 8 s. `owcli_desarquivar(id)` (o Desfazer) chama `thread/unarchive`, tira
+   o id das pendentes e devolve a conversa (ou `null`, se não havia arquivada).
+2. **`owcli_excluir(id, apagarPasta)`**, quando o aviso expira ou é fechado no "x", chama
+   `thread/delete`, que vale também para a conversa arquivada. Em seguida, a pasta da
+   conversa só vai junto se for avulsa (`eh_pasta_avulsa`) e nenhuma outra conversa a usar,
+   arquivadas inclusive; uma varredura que não terminou deixa a pasta. Vazia, vai sempre; com
+   arquivos, só com `apagarPasta`. Pasta de projeto nunca vai.
+
+Antes do segundo tempo, a tela chama `owcli_pasta_resumo(caminho)`, que conta arquivos e
+bytes sem seguir links e diz se a pasta é avulsa. Se ela é avulsa e tem arquivos, a tela
+pergunta "Apagar também a pasta?" com os números, e o foco começa em **Manter pasta**;
+fechar a pergunta mantém a pasta. A exclusão e a pergunta moram fora do componente da tela
+(a pergunta usa o `confirmar()` global), porque o Desfazer pode expirar com a tela fechada.
+
+Se o app fechar antes de o aviso expirar, a conversa fica arquivada e pendente. No arranque,
+`iniciarTerminais` chama `owcli_concluir_exclusoes_pendentes`, que termina de apagar o que
+ficou, **sem apagar pasta com arquivos** (ninguém foi perguntado); se alguma ficou, a tela
+avisa. Assim nunca sobra conversa arquivada por outro caminho.
+
+Uma conversa que uma aba viva pode estar escrevendo não é arquivada nem excluída: a aba
+retomou aquele id, está na mesma pasta avulsa, ou a conversa nasceu na mesma pasta depois
+de a aba abrir (o lançamento de cada aba do agente fica guardado para isso). O erro é
+`owcli-aba-aberta: …`, e a tela pede para fechar a aba antes.
+
+| Comando | O que faz |
+|---|---|
+| `terminal_abrir_owcli { pedido }` | sem pasta, cria a avulsa; ao retomar, `owcli-pasta-sumiu:` se a pasta (não avulsa) sumiu |
+| `owcli_historico` | até 200 conversas, com `arquivada: false` |
+| `owcli_projetos` | os projetos por nome (sem caixa), com `pastaExiste` |
+| `owcli_projeto_criar { nome, pasta? }` | sem pasta, `~/OwCLI/projetos/<slug>`; erros `owcli-projeto-nome:` e `owcli-projeto-pasta:` |
+| `owcli_projeto_renomear { id, nome }` | `owcli-projeto-inexistente:` se ele saiu da lista |
+| `owcli_projeto_remover { id }` | tira da lista; nunca apaga arquivo |
+| `owcli_arquivar { id }` | primeiro tempo do excluir; `owcli-aba-aberta:`, `owcli-conversa-inexistente:` |
+| `owcli_desarquivar { id }` | o Desfazer; `null` se não havia arquivada |
+| `owcli_excluir { id, apagarPasta }` | apaga de vez e, pela regra acima, a pasta avulsa |
+| `owcli_pasta_resumo { caminho }` | `{ arquivos, bytes, avulsa }`; pasta inexistente dá zero |
+| `owcli_concluir_exclusoes_pendentes` | no arranque; pasta com arquivos fica |
+
+Os erros que a tela reconhece começam por um código (`codigo: texto`), como o
+`owcli-not-installed:` de antes; `motivoDoOwcli` os traduz, e o que o backend explica caso a
+caso (o motivo de recusar uma pasta) aparece como ele escreveu. Se o `remove_dir_all` falhar
+depois de a conversa já ter sido apagada, o erro é "a conversa foi excluída, mas a pasta
+ficou: …".
 
 ## Testes
 
@@ -247,18 +386,36 @@ então não há servidor vivo para supervisionar. Continuar uma conversa é
   campo (inclusive o nome `owcli` da entrada), instalado só com entrada e identidade, poda
   só do que não é a versão pinada, e instalação sem pacote que diz por quê.
 - `commands_owcli` e `owcli_historico`: o arquivo nunca leva chave de fonte, nasce `0600`,
-  ids com prefixo, validação do que vai para a linha de comando, e a conversa JSON-RPC
-  contra um `app-server` de mentira em `sh`.
+  ids com prefixo, validação do que vai para a linha de comando, a conversa JSON-RPC
+  contra um `app-server` de mentira em `sh` (inclusive a paginação pelo `nextCursor`), as
+  exclusões pendentes, a regra da pasta (só a avulsa sem uso vai embora; a de projeto fica)
+  e o `contar` que não segue link. `historico_de_verdade` (`#[ignore]`) roda listar,
+  arquivar, desarquivar e excluir contra o `owcli` real numa casa temporária:
+  `OW_TESTE_OWCLI_BIN=…/owcli.exe cargo test -p openweights -- --ignored historico_de_verdade`.
+- `commands_terminal`: o id da pasta avulsa (calendário civil em UTC), `eh_pasta_avulsa`
+  (caminho de fora, `..`, a pasta `projetos`, link com nome de id, caixa no Windows), a regra
+  de retomar (recria a avulsa, até com a raiz inteira sumida; recusa a outra) e a aba viva.
+- `owcli_projetos`, `lr_store::owcli_projects` e `config_io`: slug e sufixo, nome conferido,
+  as pastas recusadas (também para caminho que não existe), remover sem tocar na pasta, a
+  mesma pasta que não entra duas vezes, e os projetos indo e voltando no backup.
 - Playwright (`tests/e2e/owcli.spec.ts`), com o backend simulado de `lib/terminals.ts`:
   abrir, digitar, grade, avisos, o diálogo do agente, o histórico e o painel sem modelos,
   a instalação do agente (tamanho antes, progresso, falha com nova tentativa), o aviso sem
   pacote para a máquina, o agente pelo painel vazio e pela paleta, além do portão de
-  acessibilidade.
+  acessibilidade. E os projetos e o excluir: projeto com pasta nova e existente (com a
+  pasta pessoal recusada), a conversa agrupada no projeto, recolher, renomear e remover; a
+  pasta avulsa `~/OwCLI/<id>`; excluir, Desfazer, a recusa com a aba aberta e a pergunta da
+  pasta com arquivos; o Desfazer que expira (com o relógio do Playwright, `page.clock`), que
+  leva a avulsa vazia sem perguntar, guarda a cheia com **Manter pasta** e nunca toca na
+  pasta de projeto; projeto e conversa com a pasta sumida. O simulado guarda tudo em memória;
+  `__owcliPastasSumidas` finge pastas apagadas, `__pastaEscolhida` é o que o "Escolher…"
+  devolve e `__owcliPastas()` lista as pastas que ainda existem.
 - App real: `OW_OWCLI_BIN` aponta para um build do fork (sem o runtime pinado, a tela diz
-  que o OwCLI não está instalado), e `OWCLI_HOME` para uma pasta descartável, para não
-  tocar em `~/.owcli`. No Linux, o Xvfb do box com `XDG_DATA_HOME` isolado.
+  que o OwCLI não está instalado), `OWCLI_HOME` para uma pasta descartável, para não
+  tocar em `~/.owcli`, e `OW_OWCLI_RAIZ` (build debug) para outra, para as pastas avulsas e
+  de projeto não nascerem em `~/OwCLI`. No Linux, o Xvfb do box com `XDG_DATA_HOME` isolado.
 
 ## O que ficou para depois
 
 - **`owcli` no PATH**, para usar os modelos do app a partir do terminal do sistema.
-- TUI em português, visualizador de transcrição, arquivar e apagar conversas.
+- TUI em português e visualizador de transcrição.

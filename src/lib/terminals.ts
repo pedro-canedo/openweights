@@ -1033,6 +1033,8 @@ function backendSimulado(): Backend {
   const pendentes = new Set<string>();
   /** Arquivos e bytes das pastas que a simulação criou ou "escreveu". */
   const pastas = new Map<string, { arquivos: number; bytes: number }>();
+  // Só leitura, para o Playwright conferir que pasta o excluir levou e qual ficou.
+  (globalThis as { __owcliPastas?: () => string[] }).__owcliPastas = () => [...pastas.keys()];
   const sumidas = () =>
     new Set(
       ((globalThis as { __owcliPastasSumidas?: string[] }).__owcliPastasSumidas ?? []).map(

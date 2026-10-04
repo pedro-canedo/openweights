@@ -250,7 +250,7 @@ key masked; **Show the INI in its folder** opens the file.
 ## Backing up the configuration
 
 **Settings › Configuration backup** exports what you set up — server, per-model
-profiles, presets, sources — as JSON, and imports it on another machine.
+profiles, presets, sources, OwCLI projects — as JSON, and imports it on another machine.
 Importing merges (what the file brings replaces what exists) and asks first,
 saying what is in the file. API keys, the OpenRouter key and the Hugging Face
 token stay out unless you tick the box, and then the file is as sensitive as the

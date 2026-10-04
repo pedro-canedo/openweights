@@ -12,10 +12,11 @@ interface is in English for now.
 
 ## The screen
 
-Open sessions are on the left. Each shows the title the program gave its
-terminal, the folder it is in and a status dot: green while it runs, dim once
-it ended (with the exit code), amber when it needs you. The arrow keys move
-through the list.
+Three lists sit on the left: **Open** (the sessions that are running),
+**Projects** and **Conversations**. Each open session shows the title the
+program gave its terminal, the folder it is in and a status dot: green while it
+runs, dim once it ended (with the exit code), amber when it needs you. The
+arrow keys move through the list.
 
 The grid is on the right. The **Layout** buttons at the top show 1, 2 or 4
 panes, and the divider between them drags with the mouse or the arrow keys.
@@ -39,14 +40,17 @@ opening:
 
 - **Model**: the models OpenWeights can serve right now, grouped by source.
   The choice is remembered for the next session.
-- **Working folder**: your home folder, or the one you pick.
+- **Project**: *None — standalone conversation (~/OwCLI/…)*, the default, or
+  one of your projects, or **+ New project…** to create one right there. See
+  [Projects and folders](#projects-and-folders).
 - **When to ask for your approval**: *when it needs to* (recommended), *before
   any command* or *never*.
 - **What it can do**: *read and edit the folder* (recommended), *read only* or
   *everything, no limits*.
 
 Inside, `/model` switches models in the same conversation, across every
-source.
+source. Every time the dialog opens it starts fresh: only the model is
+remembered, and approval and sandbox go back to the recommended ones.
 
 ### Installing the agent
 
@@ -78,12 +82,66 @@ app now show the model's reasoning as it writes it, so you can follow what it is
 weighing and where it is heading. The [logs panel](/integrations/local-api#seeing-what-is-running)
 (`Ctrl+Shift+L`) shows the engine's own side: tokens generated and speed.
 
+## Projects and folders
+
+The agent never opens in your home folder. With the recommended sandbox it
+reads and edits the folder it works in, and your whole home folder was too much
+room. Now every conversation has a place of its own, or a project's:
+
+- **Standalone conversation.** With no project, the app creates a new folder
+  in `~/OwCLI`, with the date and time in its name (for example,
+  `~/OwCLI/20261004-142310-a3f9`). It belongs to that conversation alone.
+- **Project.** A name and a folder that group the conversations held in it.
+  The **+** next to **Projects** creates one: with a new folder at
+  `~/OwCLI/projetos/<name>` (the default) or with a folder that already
+  exists, such as the repository you work in. Your home folder, the root of the
+  disk and `~/OwCLI` itself cannot be a project's folder, and the dialog says
+  why.
+
+Each project in the list opens and collapses with a click, and the choice is
+remembered. On hover, the project's **+** opens an agent already in it, and the
+**⋯** offers **Rename**, **Open the folder** and **Remove from list**. Removing
+only takes the project off the list: the folder and its files stay as they are,
+and its conversations move to **Conversations**. A project whose folder was
+deleted or moved shows dimmed, with a notice, until you recreate the folder or
+remove it.
+
+Older conversations, from before projects, that ran in your home folder stay in
+**Conversations** and can still be continued.
+
+The configuration backup (Settings) carries the projects: each one's name and
+path. On a machine where the folder does not exist, the project comes in anyway
+and shows the notice.
+
 ## History
 
-Below the open sessions are the conversations OwCLI saved. Each shows its name
-(or the start of the first message), when it was and in which folder. Clicking
-continues the conversation in a new session, in its folder and with its model,
-if that model is still available. The pencil gives the conversation a name.
+The conversations OwCLI saved sit in their project or, those that belong to no
+project, in **Conversations**. Each shows its name (or the start of the first
+message) and when it was. Clicking continues the conversation in a new session,
+in its folder and with its model, if that model is still available. The **⋯**
+(or a right click) offers **Continue**, **Rename** and **Delete**. The list
+shows up to the 200 most recent conversations.
+
+If a standalone conversation's folder is gone, continuing recreates it. If it
+was a project's folder, or any other, the app does not open the agent
+somewhere else: it says the folder no longer exists and offers **Try again**
+(after you recreate it) or **Delete the conversation**.
+
+### Deleting a conversation
+
+**Delete** (in the menu, or the Delete key with the conversation focused)
+takes the conversation off the list at once, and a notice offers **Undo** for 8
+seconds. Once that time is up (or the notice is closed), it is deleted for good.
+
+The conversation's standalone folder goes with it when it is empty. If the
+agent left files in it, the app asks first, saying how many and how much space
+they take: **Keep folder** or **Delete**. A project's folder is never deleted,
+nor a folder another conversation still uses.
+
+A conversation open in a tab cannot be deleted: close the tab first. If the app
+closes before the notice goes away, the deletion finishes the next time it
+opens, without deleting a folder that has files (nobody was asked); the app
+says how many folders were kept.
 
 ## When it needs you
 
@@ -133,4 +191,5 @@ it is closed, `owcli` says so and exits.
 - Telemetry, feedback, version checks and the features that talk to OpenAI
   services are off.
 - OwCLI's conversations and settings live in its own home (`~/.owcli`),
-  separate from any Codex installed on the same machine.
+  separate from any Codex installed on the same machine. The folders it works
+  in (the standalone ones and those of new projects) are in `~/OwCLI`.
