@@ -32,6 +32,9 @@ mod linux_gpu;
 #[cfg(target_os = "linux")]
 mod linux_ram;
 
+/// "CUDA - Force P2 State" no perfil de aplicativo do driver (NVAPI DRS). A
+/// lógica compila em toda parte; a FFI só existe no Windows.
+pub mod drs;
 #[cfg(any(windows, target_os = "linux"))]
 mod nvml;
 #[cfg(any(windows, target_os = "linux"))]

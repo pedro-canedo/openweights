@@ -23,6 +23,9 @@ tempfile = "3"
 nvml-wrapper = "0.12"
 
 [target.'cfg(windows)'.dependencies]
+# `nvapi64.dll` (perfil de aplicativo do driver, `drs.rs`) carregado em tempo de
+# execução. Já vinha na árvore pelo nvml-wrapper: custo zero de lockfile.
+libloading = "0.8"
 windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_Graphics_Dxgi",
