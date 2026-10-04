@@ -1,0 +1,109 @@
+# Lembra que o OpenAI Codex CLI tem versão estável nova para o OwCLI.
+#
+# Compara a tag estável mais nova do openai/codex (`rust-vX.Y.Z`, sem
+# -alpha/-beta: o FORK.md só sincroniza por tag estável) com a base do fork,
+# que o próprio FORK.md registra ("Base atual: `rust-v…`") e a skill
+# owcli-atualizar-upstream atualiza a cada sincronização. Tudo pela API do
+# GitHub: nada de clonar o upstream (são mais de 1400 tags e um histórico
+# enorme).
+#
+# A saída é UMA issue "OwCLI: rust-vX.Y.Z disponível": se já existe uma aberta
+# de uma tag anterior, ela é renomeada e atualizada em vez de nascer outra; se
+# o fork alcançou o upstream, ela é fechada. Nunca faz merge: sincronizar é a
+# skill, com o Pedro olhando.
+
+name: OwCLI upstream
+
+on:
+  schedule:
+    # Segunda, 06:30 em Brasília: o relatório já está lá no começo da semana.
+    - cron: "30 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: owcli-upstream-check
+  cancel-in-progress: false
+
+env:
+  UPSTREAM: openai/codex
+  FORK: pedro-canedo/owcli
+
+jobs:
+  checar:
+    name: Tag estável nova do Codex
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          sparse-checkout: .github/workflows/owcli-runtime.yml
+          sparse-checkout-cone-mode: false
+
+      - name: Comparar e abrir, atualizar ou fechar a issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          # Só as estáveis, ordenadas por versão (não pela ordem da API).
+          ultima=$(gh api "repos/$UPSTREAM/git/matching-refs/tags/rust-v" --jq '.[].ref' \
+            | sed 's#^refs/tags/##' | grep -E '^rust-v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          [ -n "$ultima" ] || { echo "::error::nenhuma tag rust-vX.Y.Z em $UPSTREAM"; exit 1; }
+
+          # A base que o FORK.md da main do fork registra. As crases do sed são
+          # literais (o markdown da linha), não substituição de comando.
+          # shellcheck disable=SC2016
+          base=$(gh api -H 'Accept: application/vnd.github.raw' "repos/$FORK/contents/FORK.md" \
+            | sed -n 's/^Base atual: `\(rust-v[0-9][0-9.]*\)`.*/\1/p' | head -n 1)
+          [ -n "$base" ] || { echo "::error::o FORK.md de $FORK não tem a linha 'Base atual: \`rust-v…\`'"; exit 1; }
+
+          # O que o app embute hoje (o pin do runtime).
+          revisao=$(sed -n 's/^ *OWCLI_REVISION: *\([0-9a-f]*\).*/\1/p' .github/workflows/owcli-runtime.yml | head -n 1)
+
+          echo "upstream: $ultima | base do fork: $base | pin do app: ${revisao:0:8}"
+          {
+            echo "### OwCLI × upstream"
+            echo "- estável mais nova do Codex: \`$ultima\`"
+            echo "- base do fork: \`$base\`"
+            echo "- pin do app: \`${revisao:0:8}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          # A issue nossa aberta, se houver (no máximo uma: é o que este job garante).
+          aberta=$(gh issue list --state open --limit 200 --json number,title \
+            --jq '[.[] | select(.title | test("^OwCLI: rust-v[0-9.]+ disponível$"))][0].number // empty')
+
+          if [ "$(printf '%s\n%s\n' "$base" "$ultima" | sort -V | tail -n 1)" = "$base" ]; then
+            echo "o fork já está na estável mais nova"
+            if [ -n "$aberta" ]; then
+              gh issue close "$aberta" --comment "O fork já está em \`$base\`, a estável mais nova do Codex."
+            fi
+            exit 0
+          fi
+
+          titulo="OwCLI: $ultima disponível"
+          corpo=$(cat <<EOF
+          O OpenAI Codex CLI publicou \`$ultima\`; o fork [$FORK](https://github.com/$FORK) está em \`$base\` (linha "Base atual" do \`FORK.md\`), e o app embute o runtime \`${revisao:0:8}\`.
+
+          - Notas: https://github.com/$UPSTREAM/releases/tag/$ultima
+          - Comparação: https://github.com/$UPSTREAM/compare/$base...$ultima
+
+          Para sincronizar, peça ao Claude Code "atualizar o OwCLI" (skill \`owcli-atualizar-upstream\`, em \`.claude/skills/\`). O primeiro passo é o relatório, só leitura:
+
+          \`\`\`
+          python scripts/owcli-upstream.py status --alvo $ultima
+          \`\`\`
+
+          Ele mostra os conflitos previstos, os arquivos da tabela "Como reaplicar" do \`FORK.md\` que mudaram e as features novas que o ow-launch talvez precise desligar. Esta issue é atualizada a cada semana e fechada sozinha quando o \`FORK.md\` do fork registrar a tag nova.
+          EOF
+          )
+
+          if [ -n "$aberta" ]; then
+            gh issue edit "$aberta" --title "$titulo" --body "$corpo"
+            echo "issue #$aberta atualizada"
+          else
+            gh issue create --title "$titulo" --body "$corpo"
+          fi
