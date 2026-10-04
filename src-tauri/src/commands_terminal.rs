@@ -357,9 +357,13 @@ pub async fn terminal_abrir_owcli(
         Some(_) => return Err("modelo inválido".to_string()),
         None => None,
     };
+    let lancamento = Lancamento {
+        retomada: retomar.clone(),
+        pasta: pasta.clone(),
+    };
     let args = argumentos_do_agente(retomar, modelo, &pasta, &aprovacao, &sandbox);
     let gerente = state.terminais.clone();
-    tauri::async_runtime::spawn_blocking(move || {
+    let id = tauri::async_runtime::spawn_blocking(move || {
         gerente.abrir(lr_pty::Pedido {
             programa: exe.into_os_string(),
             args,
@@ -381,7 +385,83 @@ pub async fn terminal_abrir_owcli(
     })
     .await
     .map_err(|e| e.to_string())?
-    .map_err(|e| format!("não foi possível abrir o OwCLI: {e}"))
+    .map_err(|e| format!("não foi possível abrir o OwCLI: {e}"))?;
+    lancamentos().insert(id, lancamento);
+    Ok(id)
+}
+
+// --------------------------------------------- as conversas abertas ---
+//
+// Excluir uma conversa com a aba dela aberta apagaria o arquivo que o agente
+// ainda está escrevendo (e talvez a pasta em que ele trabalha). O `lr_pty`
+// não sabe o que roda em cada aba; o que importa fica guardado aqui, no
+// lançamento.
+
+/// O que uma aba do agente abriu.
+#[derive(Debug, Clone)]
+struct Lancamento {
+    /// A conversa retomada (`owcli resume <id>`), se foi o caso.
+    retomada: Option<String>,
+    pasta: PathBuf,
+}
+
+fn lancamentos()
+-> std::sync::MutexGuard<'static, std::collections::HashMap<lr_pty::SessaoId, Lancamento>> {
+    static MAPA: std::sync::OnceLock<
+        std::sync::Mutex<std::collections::HashMap<lr_pty::SessaoId, Lancamento>>,
+    > = std::sync::OnceLock::new();
+    MAPA.get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+}
+
+/// Uma aba viva do agente pode estar escrevendo na conversa `id`? Ver
+/// [`alguma_aba_escreve`].
+pub fn conversa_aberta(
+    gerente: &lr_pty::Gerente,
+    raiz: &Path,
+    id: &str,
+    origem: &crate::owcli_historico::Origem,
+) -> bool {
+    let todas = gerente.listar();
+    let mut mapa = lancamentos();
+    // As abas que saíram da lista não voltam: o mapa não cresce para sempre.
+    mapa.retain(|sessao, _| todas.iter().any(|r| r.id == *sessao));
+    let abas: Vec<(u64, &Lancamento)> = todas
+        .iter()
+        .filter(|r| r.viva && r.tipo == lr_pty::Tipo::OwCli)
+        .filter_map(|r| mapa.get(&r.id).map(|l| (r.criada_em_ms, l)))
+        .collect();
+    alguma_aba_escreve(&abas, raiz, id, origem)
+}
+
+/// Alguma das abas (`(aberta em ms, lançamento)`) pode estar escrevendo na
+/// conversa `id`, que nasceu em `origem.pasta` no instante
+/// `origem.criada_em`:
+///
+/// - a aba retomou essa conversa;
+/// - a aba está na mesma pasta avulsa (cada avulsa é de uma sessão só);
+/// - a aba está na mesma pasta e começou antes de a conversa nascer — é a
+///   conversa nova dela, ou uma que ela abriu com `/new`.
+fn alguma_aba_escreve(
+    abas: &[(u64, &Lancamento)],
+    raiz: &Path,
+    id: &str,
+    origem: &crate::owcli_historico::Origem,
+) -> bool {
+    let pasta = Path::new(&origem.pasta);
+    let canonica = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let avulsa = eh_pasta_avulsa(raiz, pasta);
+    abas.iter().any(|(aberta_em_ms, l)| {
+        if l.retomada.as_deref() == Some(id) {
+            return true;
+        }
+        if origem.pasta.is_empty() || !mesma_pasta(&canonica(&l.pasta), &canonica(pasta)) {
+            return false;
+        }
+        // Folga de alguns segundos: o relógio da conversa é em segundos.
+        avulsa || origem.criada_em + 5 >= (*aberta_em_ms / 1000) as i64
+    })
 }
 
 /// A linha de comando do agente numa aba. O `-c` vem antes de tudo (inclusive
@@ -764,5 +844,84 @@ mod testes_da_pasta {
         let p = pasta_do_agente(&raiz, Some(t.0.to_string_lossy().into()), false).unwrap();
         assert_eq!(p, t.0);
         assert!(!raiz.exists(), "não cria a raiz à toa");
+    }
+
+    #[test]
+    fn a_conversa_aberta_numa_aba_viva() {
+        use crate::owcli_historico::Origem;
+        let t = Temp::nova("aberta");
+        let raiz = t.0.join("OwCLI");
+        let avulsa = pasta_do_agente(&raiz, None, false).unwrap();
+        let projeto = raiz.join("projetos").join("site");
+        std::fs::create_dir_all(&projeto).unwrap();
+        let origem = |p: &Path, criada_em: i64| Origem {
+            pasta: p.to_string_lossy().into_owned(),
+            criada_em,
+        };
+        let retomou_a = Lancamento {
+            retomada: Some("a".into()),
+            pasta: projeto.clone(),
+        };
+        let nova_na_avulsa = Lancamento {
+            retomada: None,
+            pasta: avulsa.clone(),
+        };
+        let nova_no_projeto = Lancamento {
+            retomada: None,
+            pasta: projeto.clone(),
+        };
+
+        // Retomada: o id basta, a pasta nem importa.
+        assert!(alguma_aba_escreve(
+            &[(0, &retomou_a)],
+            &raiz,
+            "a",
+            &origem(&t.0, 0)
+        ));
+        // Outra conversa do mesmo projeto, nascida antes da aba: livre.
+        assert!(!alguma_aba_escreve(
+            &[(1_000_000, &retomou_a)],
+            &raiz,
+            "b",
+            &origem(&projeto, 10)
+        ));
+        // Nascida depois de a aba abrir, na mesma pasta: pode ser o `/new`
+        // daquela aba.
+        assert!(alguma_aba_escreve(
+            &[(1_000_000, &retomou_a)],
+            &raiz,
+            "b",
+            &origem(&projeto, 2_000)
+        ));
+        assert!(alguma_aba_escreve(
+            &[(1_000_000, &nova_no_projeto)],
+            &raiz,
+            "c",
+            &origem(&projeto, 1_000)
+        ));
+        // A avulsa é de uma sessão só: a mesma pasta basta.
+        assert!(alguma_aba_escreve(
+            &[(9_999_999_000, &nova_na_avulsa)],
+            &raiz,
+            "d",
+            &origem(&avulsa, 1)
+        ));
+        // Pasta de outra aba, ou sem pasta: livre.
+        assert!(!alguma_aba_escreve(
+            &[(0, &nova_na_avulsa)],
+            &raiz,
+            "e",
+            &origem(&projeto, 10)
+        ));
+        assert!(!alguma_aba_escreve(
+            &[(0, &nova_no_projeto)],
+            &raiz,
+            "f",
+            &Origem {
+                pasta: String::new(),
+                criada_em: 10
+            }
+        ));
+        assert!(!alguma_aba_escreve(&[], &raiz, "a", &origem(&avulsa, 1)));
     }
 }

@@ -3,11 +3,15 @@
 //! O OwCLI grava cada conversa na casa dele (`OWCLI_HOME/sessions`), venha
 //! ela da tela do app ou do `owcli` do terminal do sistema. Quem lê é o
 //! próprio OwCLI: `owcli app-server` fala JSON-RPC, uma mensagem por linha,
-//! pelo stdio. Cada consulta sobe o processo, faz `initialize`, o pedido e
+//! pelo stdio. Cada consulta sobe o processo, faz `initialize`, os pedidos e
 //! fecha o stdin, e o processo sai sozinho. São 0,1 s, então não compensa
 //! manter um servidor vivo nem cuidar do ciclo de vida dele.
 //!
 //! O `app-server` não conversa com modelo: funciona com o gateway desligado.
+//!
+//! Excluir é em dois tempos, para caber um "Desfazer": `thread/archive` tira
+//! a conversa da lista (e ela vai para `archived_sessions`), `thread/delete`
+//! apaga de vez — inclusive a arquivada. `thread/unarchive` desfaz.
 
 use std::path::Path;
 use std::process::Stdio;
@@ -15,12 +19,18 @@ use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, Lines};
+use tokio::process::{Child, ChildStdin, ChildStdout};
 
 /// Teto de uma consulta inteira (subir, conversar, sair).
 const PRAZO: Duration = Duration::from_secs(10);
 /// Quantas conversas a lista mostra.
-const LIMITE: u32 = 50;
+const LIMITE: usize = 200;
+/// O máximo que o `app-server` devolve por página (`THREAD_LIST_MAX_LIMIT`).
+const POR_PAGINA: usize = 100;
+/// Teto da varredura de pastas antes de apagar uma: 50 páginas. Quem tem
+/// mais conversas que isso fica com a pasta (nunca se apaga no escuro).
+const PAGINAS_DA_VARREDURA: usize = 50;
 
 /// Uma conversa gravada do OwCLI.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -34,6 +44,110 @@ pub struct SessaoPassada {
     pub modelo: Option<String>,
     /// Segundos desde a época.
     pub atualizada_em: i64,
+    /// A lista só traz as não arquivadas; o campo existe para a tela não
+    /// precisar adivinhar.
+    pub arquivada: bool,
+}
+
+/// Uma sessão com o `programa app-server`: os pedidos vão um a um, e cada
+/// um espera a sua resposta (a seguinte pode depender dela, como o cursor
+/// da próxima página).
+struct Sessao {
+    filho: Child,
+    entrada: ChildStdin,
+    saida: Lines<BufReader<ChildStdout>>,
+    proximo: u64,
+}
+
+impl Sessao {
+    async fn abrir(programa: &Path, args: &[&str], casa: &Path) -> Result<Self, String> {
+        let mut cmd = tokio::process::Command::new(programa);
+        cmd.args(args)
+            .env("OWCLI_HOME", casa)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        lr_proc::prepare(&mut cmd);
+        let mut filho = lr_proc::spawn_supervised(&mut cmd).map_err(|e| format!("OwCLI: {e}"))?;
+        let entrada = filho.stdin.take().ok_or("OwCLI sem stdin")?;
+        let saida = BufReader::new(filho.stdout.take().ok_or("OwCLI sem stdout")?).lines();
+        let mut s = Sessao {
+            filho,
+            entrada,
+            saida,
+            proximo: 1,
+        };
+        // A resposta do `initialize` (id 0) chega antes da do primeiro pedido;
+        // `pedir` a ignora, ou devolve o erro dela.
+        s.enviar(&[
+            json!({
+                "jsonrpc": "2.0",
+                "id": 0,
+                "method": "initialize",
+                "params": { "clientInfo": {
+                    "name": "openweights",
+                    "title": "OpenWeights",
+                    "version": env!("CARGO_PKG_VERSION"),
+                } },
+            }),
+            json!({ "jsonrpc": "2.0", "method": "initialized" }),
+        ])
+        .await?;
+        Ok(s)
+    }
+
+    async fn enviar(&mut self, linhas: &[Value]) -> Result<(), String> {
+        let mut texto = String::new();
+        for l in linhas {
+            texto.push_str(&l.to_string());
+            texto.push('\n');
+        }
+        self.entrada
+            .write_all(texto.as_bytes())
+            .await
+            .map_err(|e| format!("OwCLI: {e}"))?;
+        self.entrada
+            .flush()
+            .await
+            .map_err(|e| format!("OwCLI: {e}"))
+    }
+
+    /// O `result` do pedido. As respostas vêm entremeadas de notificações.
+    async fn pedir(&mut self, metodo: &str, params: Value) -> Result<Value, String> {
+        let id = self.proximo;
+        self.proximo += 1;
+        self.enviar(&[json!({ "jsonrpc": "2.0", "id": id, "method": metodo, "params": params })])
+            .await?;
+        loop {
+            let Some(linha) = self
+                .saida
+                .next_line()
+                .await
+                .map_err(|e| format!("OwCLI: {e}"))?
+            else {
+                return Err("o OwCLI fechou sem responder".to_string());
+            };
+            let Ok(msg) = serde_json::from_str::<Value>(&linha) else {
+                continue;
+            };
+            let Some(de) = msg.get("id").and_then(Value::as_u64) else {
+                continue; // notificação
+            };
+            if let Some(erro) = msg.get("error") {
+                let texto = erro["message"].as_str().unwrap_or("erro desconhecido");
+                return Err(format!("OwCLI: {texto}"));
+            }
+            if de == id {
+                return Ok(msg.get("result").cloned().unwrap_or(Value::Null));
+            }
+        }
+    }
+
+    /// Sem stdin, o app-server termina sozinho.
+    async fn fechar(mut self) {
+        drop(self.entrada);
+        let _ = tokio::time::timeout(Duration::from_secs(2), self.filho.wait()).await;
+    }
 }
 
 /// Uma conversa JSON-RPC curta com `programa app-server`: devolve o
@@ -44,81 +158,17 @@ pub async fn conversar(
     casa: &Path,
     pedidos: &[(&str, Value)],
 ) -> Result<Vec<Value>, String> {
-    tokio::time::timeout(PRAZO, conversar_ja(programa, args, casa, pedidos))
-        .await
-        .map_err(|_| "o OwCLI não respondeu a tempo".to_string())?
-}
-
-async fn conversar_ja(
-    programa: &Path,
-    args: &[&str],
-    casa: &Path,
-    pedidos: &[(&str, Value)],
-) -> Result<Vec<Value>, String> {
-    let mut cmd = tokio::process::Command::new(programa);
-    cmd.args(args)
-        .env("OWCLI_HOME", casa)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
-    lr_proc::prepare(&mut cmd);
-    let mut filho = lr_proc::spawn_supervised(&mut cmd).map_err(|e| format!("OwCLI: {e}"))?;
-    let mut entrada = filho.stdin.take().ok_or("OwCLI sem stdin")?;
-    let mut saida = BufReader::new(filho.stdout.take().ok_or("OwCLI sem stdout")?).lines();
-
-    let mut linhas = vec![
-        json!({
-            "jsonrpc": "2.0",
-            "id": 0,
-            "method": "initialize",
-            "params": { "clientInfo": {
-                "name": "openweights",
-                "title": "OpenWeights",
-                "version": env!("CARGO_PKG_VERSION"),
-            } },
-        }),
-        json!({ "jsonrpc": "2.0", "method": "initialized" }),
-    ];
-    for (i, (metodo, params)) in pedidos.iter().enumerate() {
-        linhas.push(json!({ "jsonrpc": "2.0", "id": i + 1, "method": metodo, "params": params }));
-    }
-    let mut texto = String::new();
-    for l in &linhas {
-        texto.push_str(&l.to_string());
-        texto.push('\n');
-    }
-    entrada
-        .write_all(texto.as_bytes())
-        .await
-        .map_err(|e| format!("OwCLI: {e}"))?;
-    entrada.flush().await.map_err(|e| format!("OwCLI: {e}"))?;
-
-    // As respostas chegam na ordem dos pedidos, entremeadas de notificações.
-    let mut resultados: Vec<Option<Value>> = vec![None; pedidos.len()];
-    while resultados.iter().any(Option::is_none) {
-        let Some(linha) = saida.next_line().await.map_err(|e| format!("OwCLI: {e}"))? else {
-            return Err("o OwCLI fechou sem responder".to_string());
-        };
-        let Ok(msg) = serde_json::from_str::<Value>(&linha) else {
-            continue;
-        };
-        let Some(id) = msg.get("id").and_then(Value::as_u64) else {
-            continue; // notificação
-        };
-        if let Some(erro) = msg.get("error") {
-            let texto = erro["message"].as_str().unwrap_or("erro desconhecido");
-            return Err(format!("OwCLI: {texto}"));
+    tokio::time::timeout(PRAZO, async {
+        let mut s = Sessao::abrir(programa, args, casa).await?;
+        let mut resultados = Vec::with_capacity(pedidos.len());
+        for (metodo, params) in pedidos {
+            resultados.push(s.pedir(metodo, params.clone()).await?);
         }
-        if id >= 1
-            && let Some(vaga) = resultados.get_mut(id as usize - 1)
-        {
-            *vaga = Some(msg.get("result").cloned().unwrap_or(Value::Null));
-        }
-    }
-    // Sem stdin, o app-server termina sozinho.
-    drop(entrada);
-    let _ = tokio::time::timeout(Duration::from_secs(2), filho.wait()).await;
-    Ok(resultados.into_iter().flatten().collect())
+        s.fechar().await;
+        Ok(resultados)
+    })
+    .await
+    .map_err(|_| "o OwCLI não respondeu a tempo".to_string())?
 }
 
 /// O primeiro trecho da primeira mensagem, numa linha só.
@@ -133,47 +183,103 @@ fn resumo(preview: &str) -> String {
     curto
 }
 
+/// Uma conversa (`Thread` do protocolo). `None` se não tem id, ou se não tem
+/// mensagem nenhuma — não há o que retomar.
+pub fn sessao_de(t: &Value, arquivada: bool) -> Option<SessaoPassada> {
+    let id = t["id"].as_str()?.to_string();
+    let nome = t["name"].as_str().map(str::trim).filter(|n| !n.is_empty());
+    let titulo = match nome {
+        Some(n) => n.to_string(),
+        None => resumo(t["preview"].as_str().unwrap_or_default()),
+    };
+    if titulo.is_empty() {
+        return None;
+    }
+    Some(SessaoPassada {
+        id,
+        titulo,
+        renomeada: nome.is_some(),
+        pasta: t["cwd"].as_str().unwrap_or_default().to_string(),
+        modelo: t["model"].as_str().map(str::to_string),
+        atualizada_em: t["updatedAt"].as_i64().unwrap_or_default(),
+        arquivada,
+    })
+}
+
 /// As conversas de uma resposta do `thread/list`.
+#[cfg(test)]
 pub fn sessoes_de(resposta: &Value) -> Vec<SessaoPassada> {
     let Some(lista) = resposta["data"].as_array() else {
         return Vec::new();
     };
-    lista
-        .iter()
-        .filter_map(|t| {
-            let id = t["id"].as_str()?.to_string();
-            let nome = t["name"].as_str().map(str::trim).filter(|n| !n.is_empty());
-            let titulo = match nome {
-                Some(n) => n.to_string(),
-                None => resumo(t["preview"].as_str().unwrap_or_default()),
-            };
-            Some(SessaoPassada {
-                id,
-                titulo,
-                renomeada: nome.is_some(),
-                pasta: t["cwd"].as_str().unwrap_or_default().to_string(),
-                modelo: t["model"].as_str().map(str::to_string),
-                atualizada_em: t["updatedAt"].as_i64().unwrap_or_default(),
-            })
-        })
-        // Uma conversa sem mensagem nenhuma não tem o que retomar.
-        .filter(|s| !s.titulo.is_empty())
-        .collect()
+    lista.iter().filter_map(|t| sessao_de(t, false)).collect()
 }
 
-/// As conversas gravadas, a mais recente primeiro.
+/// Todas as origens de conversa do protocolo (`ThreadSourceKind`). Sem
+/// filtro, o `thread/list` só traz as interativas e as da fonte padrão.
+const TODAS_AS_ORIGENS: &[&str] = &[
+    "cli",
+    "vscode",
+    "exec",
+    "appServer",
+    "subAgent",
+    "subAgentReview",
+    "subAgentCompact",
+    "subAgentThreadSpawn",
+    "subAgentOther",
+    "unknown",
+];
+
+/// Páginas do `thread/list` até `ate` conversas ou `paginas` páginas,
+/// seguindo o `nextCursor`. Devolve as conversas cruas e se ficou algo de
+/// fora. Com `tudo`, entram as de qualquer fonte e origem (subagentes
+/// inclusive): é a varredura de quem vai apagar uma pasta.
+async fn paginar(
+    s: &mut Sessao,
+    arquivadas: bool,
+    tudo: bool,
+    ate: usize,
+    paginas: usize,
+) -> Result<(Vec<Value>, bool), String> {
+    let mut todas = Vec::new();
+    let mut cursor: Option<String> = None;
+    for _ in 0..paginas {
+        let falta = ate.saturating_sub(todas.len()).min(POR_PAGINA);
+        if falta == 0 {
+            return Ok((todas, true));
+        }
+        let mut params = json!({
+            "limit": falta,
+            "sortKey": "updated_at",
+            "archived": arquivadas,
+        });
+        if let Some(c) = &cursor {
+            params["cursor"] = json!(c);
+        }
+        if tudo {
+            params["modelProviders"] = json!([]);
+            params["sourceKinds"] = json!(TODAS_AS_ORIGENS);
+        }
+        let r = s.pedir("thread/list", params).await?;
+        todas.extend(r["data"].as_array().cloned().unwrap_or_default());
+        match r["nextCursor"].as_str() {
+            Some(c) if !c.is_empty() && cursor.as_deref() != Some(c) => cursor = Some(c.into()),
+            _ => return Ok((todas, false)),
+        }
+    }
+    Ok((todas, true))
+}
+
+/// As conversas gravadas, a mais recente primeiro (até [`LIMITE`]).
 pub async fn listar(programa: &Path, casa: &Path) -> Result<Vec<SessaoPassada>, String> {
-    let r = conversar(
-        programa,
-        &["app-server"],
-        casa,
-        &[(
-            "thread/list",
-            json!({ "limit": LIMITE, "sortKey": "updated_at" }),
-        )],
-    )
-    .await?;
-    Ok(r.first().map(sessoes_de).unwrap_or_default())
+    tokio::time::timeout(PRAZO, async {
+        let mut s = Sessao::abrir(programa, &["app-server"], casa).await?;
+        let (cruas, _) = paginar(&mut s, false, false, LIMITE, LIMITE.div_ceil(POR_PAGINA)).await?;
+        s.fechar().await;
+        Ok(cruas.iter().filter_map(|t| sessao_de(t, false)).collect())
+    })
+    .await
+    .map_err(|_| "o OwCLI não respondeu a tempo".to_string())?
 }
 
 pub async fn renomear(programa: &Path, casa: &Path, id: &str, nome: &str) -> Result<(), String> {
@@ -188,6 +294,111 @@ pub async fn renomear(programa: &Path, casa: &Path, id: &str, nome: &str) -> Res
     )
     .await
     .map(|_| ())
+}
+
+/// O erro do `app-server` para uma conversa que não existe: "no rollout
+/// found…" (`archive`, `delete`), "no archived rollout found…"
+/// (`unarchive`, quando ela não está arquivada) e "thread not loaded"
+/// (`read`).
+pub fn erro_de_inexistente(erro: &str) -> bool {
+    erro.contains("rollout found for thread id") || erro.contains("thread not loaded")
+}
+
+/// Onde e quando uma conversa nasceu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Origem {
+    pub pasta: String,
+    /// Segundos desde a época.
+    pub criada_em: i64,
+}
+
+/// A pasta e a data de uma conversa, arquivada ou não. `None` se ela não
+/// existe mais.
+pub async fn origem(programa: &Path, casa: &Path, id: &str) -> Result<Option<Origem>, String> {
+    match conversar(
+        programa,
+        &["app-server"],
+        casa,
+        &[("thread/read", json!({ "threadId": id }))],
+    )
+    .await
+    {
+        Ok(r) => {
+            let t = &r[0]["thread"];
+            Ok(Some(Origem {
+                pasta: t["cwd"].as_str().unwrap_or_default().to_string(),
+                criada_em: t["createdAt"].as_i64().unwrap_or_default(),
+            }))
+        }
+        Err(e) if erro_de_inexistente(&e) => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+/// Tira a conversa da lista (o primeiro tempo do excluir).
+pub async fn arquivar(programa: &Path, casa: &Path, id: &str) -> Result<(), String> {
+    conversar(
+        programa,
+        &["app-server"],
+        casa,
+        &[("thread/archive", json!({ "threadId": id }))],
+    )
+    .await
+    .map(|_| ())
+}
+
+/// Devolve a conversa arquivada à lista (o "Desfazer").
+pub async fn desarquivar(
+    programa: &Path,
+    casa: &Path,
+    id: &str,
+) -> Result<Option<SessaoPassada>, String> {
+    let r = conversar(
+        programa,
+        &["app-server"],
+        casa,
+        &[("thread/unarchive", json!({ "threadId": id }))],
+    )
+    .await?;
+    Ok(sessao_de(&r[0]["thread"], false))
+}
+
+/// Apaga a conversa de vez (arquivada ou não) e devolve as pastas de todas
+/// as que sobraram, arquivadas inclusive — quem decide se a pasta da
+/// excluída pode ir embora precisa saber se alguma outra ainda a usa.
+/// `None` no lugar das pastas quando a varredura não coube no teto: aí
+/// ninguém deve apagar pasta nenhuma.
+pub async fn excluir(
+    programa: &Path,
+    casa: &Path,
+    id: &str,
+) -> Result<Option<Vec<String>>, String> {
+    tokio::time::timeout(PRAZO * 3, async {
+        let mut s = Sessao::abrir(programa, &["app-server"], casa).await?;
+        s.pedir("thread/delete", json!({ "threadId": id })).await?;
+        let mut pastas = Vec::new();
+        let mut completa = true;
+        for arquivadas in [false, true] {
+            let (cruas, cortou) = paginar(
+                &mut s,
+                arquivadas,
+                true,
+                PAGINAS_DA_VARREDURA * POR_PAGINA,
+                PAGINAS_DA_VARREDURA,
+            )
+            .await?;
+            completa &= !cortou;
+            pastas.extend(
+                cruas
+                    .iter()
+                    .filter_map(|t| t["cwd"].as_str().map(str::to_string)),
+            );
+        }
+        s.fechar().await;
+        Ok(completa.then_some(pastas))
+    })
+    .await
+    .map_err(|_| "o OwCLI não respondeu a tempo".to_string())?
 }
 
 /// Um id de conversa que pode ir para a linha de comando sem virar opção.
@@ -220,6 +431,7 @@ mod tests {
         assert!(!s[1].renomeada);
         assert_eq!(s[1].pasta, "/p/web");
         assert_eq!(s[1].atualizada_em, 10);
+        assert!(!s[1].arquivada);
     }
 
     #[test]
@@ -237,6 +449,18 @@ mod tests {
         assert!(!id_valido("a b"));
         assert!(!id_valido(""));
         assert!(!id_valido("../x"));
+    }
+
+    #[test]
+    fn os_erros_de_conversa_que_nao_existe() {
+        assert!(erro_de_inexistente(
+            "OwCLI: no rollout found for thread id 019a"
+        ));
+        assert!(erro_de_inexistente(
+            "OwCLI: no archived rollout found for thread id 019a"
+        ));
+        assert!(erro_de_inexistente("OwCLI: thread not loaded: 019a"));
+        assert!(!erro_de_inexistente("o OwCLI não respondeu a tempo"));
     }
 
     /// Um app-server de mentira: responde ao `initialize`, solta uma
@@ -272,5 +496,36 @@ read d"#;
         .unwrap_err();
         assert!(erro.contains("thread not found"), "{erro}");
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// Um app-server de mentira com duas páginas: a segunda só vem com o
+    /// cursor da primeira.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_lista_segue_o_cursor() {
+        let dir = std::env::temp_dir().join(format!("owcli-pag-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = r#"read a; read b; echo '{"id":0,"result":{}}'
+read c; echo '{"id":1,"result":{"data":[{"id":"a","preview":"um","cwd":"/p","updatedAt":2}],"nextCursor":"k1"}}'
+read d; case "$d" in *'"cursor":"k1"'*) echo '{"id":2,"result":{"data":[{"id":"b","preview":"dois","cwd":"/q","updatedAt":1}],"nextCursor":null}}';; *) echo '{"id":2,"error":{"message":"sem cursor"}}';; esac
+read e"#;
+        let s = listar_com(Path::new("sh"), &["-c", script], &dir)
+            .await
+            .unwrap();
+        let ids: Vec<&str> = s.iter().map(|x| x.id.as_str()).collect();
+        assert_eq!(ids, ["a", "b"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[cfg(unix)]
+    async fn listar_com(
+        programa: &Path,
+        args: &[&str],
+        casa: &Path,
+    ) -> Result<Vec<SessaoPassada>, String> {
+        let mut s = Sessao::abrir(programa, args, casa).await?;
+        let (cruas, _) = paginar(&mut s, false, false, LIMITE, 2).await?;
+        s.fechar().await;
+        Ok(cruas.iter().filter_map(|t| sessao_de(t, false)).collect())
     }
 }
