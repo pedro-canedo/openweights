@@ -558,8 +558,12 @@ export const onTelemetry = (h: (t: Telemetry) => void) =>
 
 // ----------------------------------------------------------- workspace ---
 
+// No navegador não há seletor de pasta: os testes ligam `__pastaEscolhida`
+// antes de a página carregar para simular a escolha.
 export const pickWorkspace = () =>
-  isTauri ? invoke<string | null>("workspace_pick") : Promise.resolve(null);
+  isTauri
+    ? invoke<string | null>("workspace_pick")
+    : Promise.resolve((globalThis as { __pastaEscolhida?: string }).__pastaEscolhida ?? null);
 
 export const listWorkspace = (root: string) =>
   isTauri

@@ -34,6 +34,13 @@ const PATHS = {
   copy: "M8 8h12v12H8zM8 8V6a2 2 0 012-2h10a2 2 0 012 2v10a2 2 0 01-2 2h-2",
   // Renomear.
   pencil: "M4 20h4L19 9l-4-4L4 16v4M13.5 6.5l4 4",
+  // Pasta (projeto do OwCLI).
+  folder: "M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z",
+  // Mais ações (o "⋯" de um item da lista): três círculos, não pontos de
+  // traço, que em 14px sumiriam.
+  more: "M4 12a1.5 1.5 0 103 0 1.5 1.5 0 10-3 0M10.5 12a1.5 1.5 0 103 0 1.5 1.5 0 10-3 0M17 12a1.5 1.5 0 103 0 1.5 1.5 0 10-3 0",
+  // Excluir.
+  trash: "M4 7h16M9 7V4h6v3M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M10 11v6M14 11v6",
   // Fixar um painel aberto.
   pin: "M12 17v5M9 3h6l-1 6 3 3v2H7v-2l3-3-1-6z",
   // Abrir fora do app (Hugging Face, pasta no SO, harness).

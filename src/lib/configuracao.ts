@@ -12,6 +12,8 @@ export interface ResumoDoImport {
   enginePresets: number;
   providers: boolean;
   secrets: number;
+  /** Projetos do OwCLI que entraram (a pasta pode não existir nesta máquina). */
+  owcliProjects: number;
 }
 
 /** O que o arquivo diz ter, lido do texto sem aplicar nada. */
@@ -82,5 +84,6 @@ export async function importarConfiguracao(
     enginePresets: c.enginePresets,
     providers: c.providers,
     secrets: incluirSegredos ? c.secrets : 0,
+    owcliProjects: 0,
   };
 }

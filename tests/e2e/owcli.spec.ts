@@ -141,7 +141,9 @@ test("o agente abre pelo diálogo com aprovação e sandbox escolhidos", async (
   await page.getByRole("button", { name: "Abrir o agente OwCLI" }).click();
   const dialogo = page.getByRole("dialog", { name: "Abrir o agente OwCLI" });
   await expect(dialogo).toBeVisible();
-  await expect(dialogo).toContainText("Pasta pessoal");
+  // Sem projeto, a conversa é avulsa: nunca mais a pasta pessoal.
+  await expect(dialogo.getByLabel("Projeto")).toHaveValue("");
+  await expect(dialogo).toContainText("Nenhum — conversa avulsa (~/OwCLI/…)");
   // O primeiro do catálogo (os locais vêm antes) já vem escolhido.
   await expect(dialogo.getByLabel("Modelo")).toHaveValue("local:Qwen3-Coder-30B");
   await dialogo.getByLabel("Modelo").selectOption("openrouter:qwen/qwen3-coder");
@@ -154,13 +156,20 @@ test("o agente abre pelo diálogo com aprovação e sandbox escolhidos", async (
   await expect(tela).toContainText("modelo: openrouter:qwen/qwen3-coder");
   await expect(tela).toContainText("aprovação: untrusted · sandbox: read-only");
   await expect(page.locator("[data-sessao]").first()).toContainText("OwCLI");
+  // A pasta avulsa nasce em ~/OwCLI/<AAAAMMDD-HHMMSS-xxxx>.
+  await expect(page.locator("[data-sessao]").first()).toHaveAttribute(
+    "title",
+    /^\/home\/voce\/OwCLI\/\d{8}-\d{6}-[0-9a-f]{4}$/,
+  );
 
-  // A escolha fica lembrada para a próxima sessão.
+  // O modelo fica lembrado para a próxima sessão; aprovação e sandbox voltam
+  // ao recomendado (a escolha de uma vez não vaza para a seguinte).
   await page.getByRole("button", { name: "Nova sessão" }).click();
   await page.getByRole("menuitem", { name: "Agente OwCLI…" }).click();
-  await expect(
-    page.getByRole("dialog", { name: "Abrir o agente OwCLI" }).getByLabel("Modelo"),
-  ).toHaveValue("openrouter:qwen/qwen3-coder");
+  const outra = page.getByRole("dialog", { name: "Abrir o agente OwCLI" });
+  await expect(outra.getByLabel("Modelo")).toHaveValue("openrouter:qwen/qwen3-coder");
+  await expect(outra.getByLabel("Quando pedir sua aprovação")).toHaveValue("on-request");
+  await expect(outra.getByLabel("O que ele pode fazer")).toHaveValue("workspace-write");
 });
 
 test("sem modelo nenhum, o diálogo mostra de onde tirar um", async ({ page }) => {
@@ -192,7 +201,7 @@ test("sem modelo nenhum, o diálogo mostra de onde tirar um", async ({ page }) =
 });
 
 test("o histórico continua uma conversa e renomeia outra", async ({ page }) => {
-  const historico = page.getByRole("region", { name: "Histórico" });
+  const historico = page.getByRole("region", { name: "Conversas" });
   await expect(historico.getByRole("listitem")).toHaveCount(2);
   await expect(historico).toContainText("projetos/api");
 
@@ -205,7 +214,8 @@ test("o histórico continua uma conversa e renomeia outra", async ({ page }) => 
   await expect(tela).toContainText("modelo: local:Qwen3-Coder-30B");
   await expect(tela).toContainText("aprovação: on-request · sandbox: workspace-write");
 
-  await historico.getByRole("button", { name: "Renomear Migração do banco" }).click();
+  await historico.getByRole("button", { name: "Ações da conversa Migração do banco" }).click();
+  await page.getByRole("menuitem", { name: "Renomear" }).click();
   const dialogo = page.getByRole("dialog", { name: "Renomear a conversa" });
   const campo = dialogo.getByLabel("Nome da conversa");
   await expect(campo).toBeFocused();
@@ -289,4 +299,219 @@ test("o painel vazio da grade também abre o agente", async ({ page }) => {
   const abrir = page.getByRole("dialog", { name: "Abrir o agente OwCLI" });
   await abrir.getByRole("button", { name: "Abrir", exact: true }).click();
   await expect(p2.locator(".xterm-rows")).toContainText("OwCLI");
+});
+
+// ------------------------------------------------ projetos e excluir ---
+
+/** Abre o agente pelo diálogo e manda uma mensagem (que grava a conversa). */
+async function conversar(page: Page, mensagem: string, sair = true) {
+  await page
+    .getByRole("dialog", { name: "Abrir o agente OwCLI" })
+    .getByRole("button", { name: "Abrir", exact: true })
+    .click();
+  const tela = page.locator(".xterm-rows").last();
+  await expect(tela).toContainText("sandbox: workspace-write");
+  await page.keyboard.type(mensagem);
+  await page.keyboard.press("Enter");
+  await expect(tela).toContainText("•");
+  if (!sair) return;
+  // Sair relê o histórico; a aba fica, com o processo terminado.
+  await page.keyboard.type("exit");
+  await page.keyboard.press("Enter");
+}
+
+test("projeto com pasta nova: o + dele abre o agente lá e a conversa fica nele", async ({ page }) => {
+  const projetos = page.getByRole("region", { name: "Projetos" });
+  await expect(projetos).toContainText("Um projeto junta as conversas de uma pasta");
+  await projetos.getByRole("button", { name: "Novo projeto" }).click();
+
+  const dialogo = page.getByRole("dialog", { name: "Novo projeto" });
+  const nome = dialogo.getByLabel("Nome do projeto");
+  await expect(nome).toBeFocused();
+  await nome.fill("Meu Site (v2)");
+  await expect(dialogo.getByLabel(/Criar pasta nova em/)).toBeChecked();
+  await expect(dialogo).toContainText("~/OwCLI/projetos/meu-site-v2");
+  await nome.press("Enter");
+  await expect(dialogo).toBeHidden();
+
+  await projetos.getByRole("button", { name: "Novo agente em Meu Site (v2)" }).click();
+  const agente = page.getByRole("dialog", { name: "Abrir o agente OwCLI" });
+  await expect(agente.getByLabel("Projeto").locator("option:checked")).toHaveText("Meu Site (v2)");
+  await expect(agente).toContainText("/home/voce/OwCLI/projetos/meu-site-v2");
+  await conversar(page, "monte a página inicial");
+
+  // A conversa aparece dentro do projeto, não entre as soltas.
+  const doProjeto = projetos.getByRole("list", { name: "Conversas de Meu Site (v2)" });
+  await expect(doProjeto).toContainText("monte a página inicial");
+  await expect(page.getByRole("region", { name: "Conversas" })).toHaveCount(1);
+  await expect(page.getByRole("region", { name: "Conversas" })).not.toContainText(
+    "monte a página inicial",
+  );
+
+  // Recolher esconde e fica lembrado.
+  const cabeca = projetos.getByRole("button", { name: "Meu Site (v2)", exact: true });
+  await expect(cabeca).toHaveAttribute("aria-expanded", "true");
+  await cabeca.click();
+  await expect(cabeca).toHaveAttribute("aria-expanded", "false");
+  await expect(doProjeto).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("ow.owcli.projetosAbertos"))).toContain(
+    "false",
+  );
+
+  // Renomear pelo menu do projeto.
+  await projetos.getByRole("button", { name: "Ações do projeto Meu Site (v2)" }).click();
+  await page.getByRole("menuitem", { name: "Renomear" }).click();
+  const renomear = page.getByRole("dialog", { name: "Renomear o projeto" });
+  await renomear.getByLabel("Nome do projeto").fill("Site");
+  await renomear.getByRole("button", { name: "Renomear" }).click();
+  await expect(projetos.getByRole("button", { name: "Site", exact: true })).toBeVisible();
+
+  // Remover da lista não apaga nada: as conversas passam às soltas.
+  await projetos.getByRole("button", { name: "Ações do projeto Site" }).click();
+  await page.getByRole("menuitem", { name: "Remover da lista" }).click();
+  const confirma = page.getByRole("dialog", { name: "Remover Site da lista?" });
+  await expect(confirma).toContainText("ficam como estão");
+  await confirma.getByRole("button", { name: "Remover da lista" }).click();
+  await expect(page.getByRole("region", { name: "Conversas" })).toContainText(
+    "monte a página inicial",
+  );
+});
+
+test("projeto numa pasta existente, criado de dentro do diálogo do agente", async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as { __pastaEscolhida?: string }).__pastaEscolhida = "/home/voce";
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "OwCLI", exact: true }).click();
+  await page.getByRole("button", { name: "Abrir o agente OwCLI" }).click();
+  const agente = page.getByRole("dialog", { name: "Abrir o agente OwCLI" });
+  await agente.getByLabel("Projeto").selectOption({ label: "+ Novo projeto…" });
+
+  const dialogo = page.getByRole("dialog", { name: "Novo projeto" });
+  await dialogo.getByLabel("Nome do projeto").fill("Api");
+  await dialogo.getByLabel("Usar uma pasta existente…").check();
+  await expect(dialogo.getByRole("button", { name: "Criar projeto" })).toBeDisabled();
+  await dialogo.getByRole("button", { name: "Escolher…" }).click();
+  // A pasta pessoal é recusada, com o motivo.
+  await dialogo.getByRole("button", { name: "Criar projeto" }).click();
+  await expect(dialogo.getByRole("alert")).toContainText("pasta pessoal");
+
+  await page.evaluate(() => {
+    (globalThis as { __pastaEscolhida?: string }).__pastaEscolhida = "/home/voce/projetos/api";
+  });
+  await dialogo.getByRole("button", { name: "Escolher…" }).click();
+  await dialogo.getByRole("button", { name: "Criar projeto" }).click();
+  await expect(dialogo).toBeHidden();
+
+  // O projeto criado já vem escolhido, e a conversa antiga daquela pasta
+  // passa a aparecer nele.
+  await expect(agente.getByLabel("Projeto").locator("option:checked")).toHaveText("Api");
+  await expect(agente).toContainText("O agente trabalha em /home/voce/projetos/api.");
+  await agente.getByRole("button", { name: "Cancelar" }).click();
+  await expect(
+    page.getByRole("region", { name: "Projetos" }).getByRole("list", { name: "Conversas de Api" }),
+  ).toContainText("Conserte o teste que falha no parser");
+});
+
+test("excluir uma conversa, desfazer, e excluir de novo perguntando da pasta", async ({ page }) => {
+  await page.getByRole("button", { name: "Abrir o agente OwCLI" }).click();
+  await conversar(page, "escreva um script de backup", false);
+  // Outra sessão do agente relê o histórico: a conversa da primeira, ainda
+  // aberta, aparece sem esperar ela acabar.
+  await page.getByRole("button", { name: "Nova sessão" }).click();
+  await page.getByRole("menuitem", { name: "Agente OwCLI…" }).click();
+  await page
+    .getByRole("dialog", { name: "Abrir o agente OwCLI" })
+    .getByRole("button", { name: "Abrir", exact: true })
+    .click();
+  const conversas = page.getByRole("region", { name: "Conversas" });
+  const nova = conversas.getByRole("listitem").filter({ hasText: "escreva um script de backup" });
+  await expect(nova).toHaveCount(1);
+
+  // Com a aba do agente aberta, a exclusão é recusada.
+  await nova.getByRole("button", { name: /^Ações da conversa/ }).click();
+  await page.getByRole("menuitem", { name: "Excluir" }).click();
+  await expect(page.getByText("Esta conversa está aberta numa aba.")).toBeVisible();
+  await expect(nova).toHaveCount(1);
+  await page.getByRole("button", { name: /^Fechar OwCLI/ }).first().click();
+
+  // Excluir some com ela na hora; Desfazer a traz de volta.
+  await nova.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Excluir" }).click();
+  await expect(nova).toHaveCount(0);
+  await page.getByRole("button", { name: "Desfazer" }).click();
+  await expect(nova).toHaveCount(1);
+
+  // De novo, pelo Delete, deixando o aviso sair: a pasta avulsa tem
+  // arquivos, então pergunta antes, com os números.
+  await nova.getByRole("button", { name: /^Continuar a conversa/ }).focus();
+  await page.keyboard.press("Delete");
+  await expect(nova).toHaveCount(0);
+  const aviso = page.locator("[aria-live] > div").filter({ hasText: "excluída." });
+  await aviso.getByRole("button", { name: "Fechar" }).click();
+  const pergunta = page.getByRole("dialog", { name: "Apagar também a pasta?" });
+  await expect(pergunta).toContainText("12 arquivos");
+  await expect(pergunta).toContainText("(3 MB)");
+  // No que apaga, o foco nasce no "Manter pasta".
+  await expect(pergunta.getByRole("button", { name: "Manter pasta" })).toBeFocused();
+  await pergunta.getByRole("button", { name: "Apagar", exact: true }).click();
+  await expect(pergunta).toBeHidden();
+  await expect(conversas.getByRole("listitem")).toHaveCount(2);
+});
+
+test("projeto com a pasta sumida fica esmaecido, com aviso e sem violação de acessibilidade", async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as { __pastaEscolhida?: string }).__pastaEscolhida = "/home/voce/projetos/api";
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "OwCLI", exact: true }).click();
+  const projetos = page.getByRole("region", { name: "Projetos" });
+  await projetos.getByRole("button", { name: "Novo projeto" }).click();
+  const dialogo = page.getByRole("dialog", { name: "Novo projeto" });
+  await dialogo.getByLabel("Nome do projeto").fill("Api");
+  await dialogo.getByLabel("Usar uma pasta existente…").check();
+  await dialogo.getByRole("button", { name: "Escolher…" }).click();
+  await dialogo.getByRole("button", { name: "Criar projeto" }).click();
+  await expect(dialogo).toBeHidden();
+
+  // A pasta some; a tela relê os projetos ao voltar.
+  await page.evaluate(() => {
+    (globalThis as { __owcliPastasSumidas?: string[] }).__owcliPastasSumidas = [
+      "/home/voce/projetos/api",
+    ];
+  });
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "OwCLI", exact: true }).click();
+  await expect(projetos).toContainText("A pasta /home/voce/projetos/api não existe mais.");
+  await expect(projetos.getByRole("button", { name: "Novo agente em Api" })).toBeDisabled();
+
+  await projetos.getByRole("button", { name: "Ações do projeto Api" }).click();
+  await expect(page.getByRole("menuitem", { name: "Abrir a pasta" })).toBeDisabled();
+  const r = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+  const graves = r.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  expect(graves.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(projetos.getByRole("button", { name: "Ações do projeto Api" })).toBeFocused();
+});
+
+test("continuar uma conversa cuja pasta sumiu explica e oferece excluir", async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as { __owcliPastasSumidas?: string[] }).__owcliPastasSumidas = [
+      "/home/voce/projetos/web",
+    ];
+  });
+  await page.reload();
+  await page.getByRole("button", { name: "OwCLI", exact: true }).click();
+  await page.getByRole("button", { name: "Continuar a conversa Migração do banco" }).click();
+  const dialogo = page.getByRole("dialog", { name: "A pasta desta conversa não existe mais" });
+  await expect(dialogo).toContainText("/home/voce/projetos/web");
+  await dialogo.getByRole("button", { name: "Excluir a conversa" }).click();
+  await expect(dialogo).toBeHidden();
+  await expect(page.getByRole("region", { name: "Conversas" })).not.toContainText(
+    "Migração do banco",
+  );
+  await expect(page.getByRole("button", { name: "Desfazer" })).toBeVisible();
 });

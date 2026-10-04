@@ -27,6 +27,8 @@ import { copiarTexto, lerTexto } from "./clipboard";
 import { openUrl } from "./openExternal";
 import { invoke, isTauri, listen } from "./tauri";
 import type { EstadoDasFontes } from "./fontes";
+import { toast } from "../components/ui/Toast";
+import { chaveDaPasta, pareceAvulsa, slugDoProjeto } from "./owcliConversas";
 
 // ------------------------------------------------------------ tipos ---
 
@@ -57,6 +59,7 @@ type Aviso =
 
 /** Como abrir o agente: pasta, quando pedir aprovação e o que ele pode fazer. */
 export interface OpcoesOwcli {
+  /** A pasta do projeto; sem ela, o backend cria a pasta avulsa `~/OwCLI/<id>`. */
   pasta: string | null;
   aprovacao: "on-request" | "untrusted" | "never";
   sandbox: "workspace-write" | "read-only" | "danger-full-access";
@@ -89,6 +92,37 @@ export interface SessaoPassada {
   modelo: string | null;
   /** Segundos desde a época. */
   atualizadaEm: number;
+  /** A lista só traz as não arquivadas: sempre `false` nela. */
+  arquivada: boolean;
+}
+
+/** Espelho do `owcli_projetos::ProjetoOwcli`: um nome e uma pasta. */
+export interface ProjetoOwcli {
+  id: string;
+  nome: string;
+  pasta: string;
+  /** Segundos desde a época. */
+  criadoEm: number;
+  /** A pasta sumiu (apagada, disco desligado, import de outra máquina). */
+  pastaExiste: boolean;
+}
+
+/** Espelho do `commands_owcli::Exclusao`: o que a exclusão fez. */
+export interface Exclusao {
+  id: string;
+  /** A pasta em que a conversa rodou; `null` se ela já não existia. */
+  pasta: string | null;
+  pastaApagada: boolean;
+  /** A pasta avulsa ficou porque tem arquivos e não era para apagá-la. */
+  pastaComArquivos: boolean;
+}
+
+/** Espelho do `commands_owcli::ResumoDaPasta`. */
+export interface ResumoDaPasta {
+  arquivos: number;
+  bytes: number;
+  /** É pasta avulsa do agente: a única que o app apaga. */
+  avulsa: boolean;
 }
 
 /** Espelho do `commands_owcli::OwcliStatus`: o runtime do agente. */
@@ -137,6 +171,16 @@ interface Backend {
   aoInstalar(f: (ev: EventoDoRuntime) => void): Promise<() => void>;
   modelos(): Promise<ModelosDoOwcli>;
   renomear(id: string, nome: string): Promise<void>;
+  projetos(): Promise<ProjetoOwcli[]>;
+  criarProjeto(nome: string, pasta: string | null): Promise<ProjetoOwcli>;
+  renomearProjeto(id: string, nome: string): Promise<void>;
+  removerProjeto(id: string): Promise<void>;
+  /** Tira da lista e deixa pendente: o começo do excluir com Desfazer. */
+  arquivar(id: string): Promise<void>;
+  desarquivar(id: string): Promise<SessaoPassada | null>;
+  excluir(id: string, apagarPasta: boolean): Promise<Exclusao>;
+  resumoDaPasta(caminho: string): Promise<ResumoDaPasta>;
+  concluirExclusoesPendentes(): Promise<Exclusao[]>;
   anexar(id: number, desde: number | null, onBloco: (b: ArrayBuffer) => void): Promise<boolean>;
   escrever(id: number, dados: string): Promise<void>;
   redimensionar(id: number, colunas: number, linhas: number): Promise<void>;
@@ -170,6 +214,8 @@ export interface EstadoTerminais {
   pronto: boolean;
   /** As conversas gravadas do OwCLI, a mais recente primeiro. */
   historico: SessaoPassada[];
+  /** Os projetos do OwCLI, por nome. */
+  projetos: ProjetoOwcli[];
   /** O runtime do agente OwCLI; `null` até a primeira consulta. */
   agente: EstadoDoAgente | null;
   instalacao: InstalacaoDoAgente | null;
@@ -198,6 +244,7 @@ let estado: EstadoTerminais = {
   erro: null,
   pronto: false,
   historico: [],
+  projetos: [],
   agente: null,
   instalacao: null,
   pedidoDeAgente: 0,
@@ -455,8 +502,27 @@ export function iniciar(): Promise<void> {
     } catch (e) {
       mudar({ erro: String(e), pronto: true });
     }
+    // Uma conversa excluída com o app fechando antes do fim do Desfazer
+    // ficou arquivada e pendente: termina de apagar agora, sem segurar a tela.
+    void concluirExclusoesPendentes();
   })();
   return iniciado;
+}
+
+async function concluirExclusoesPendentes() {
+  try {
+    const feitas = await backend.concluirExclusoesPendentes();
+    if (feitas.length === 0) return;
+    // Aqui ninguém foi perguntado: a pasta avulsa com arquivos fica, e a
+    // pessoa fica sabendo.
+    const ficaram = feitas.filter((x) => x.pastaComArquivos).length;
+    if (ficaram > 0) {
+      toast({ message: i18n.t("owcli.pendingFoldersKept", { count: ficaram }), duration: 8000 });
+    }
+    void carregarHistorico();
+  } catch (e) {
+    console.warn("exclusões pendentes do OwCLI:", e);
+  }
 }
 
 /** Relê o runtime do agente (depois de instalar, ou ao abrir a tela). */
@@ -595,9 +661,15 @@ export function novoShell(pasta: string | null = null): Promise<number | null> {
   return abrirSessao(() => backend.abrirShell(pasta, 80, 24));
 }
 
-/** O agente OwCLI, com os modelos do OpenWeights, na pasta escolhida. */
-export function novoOwcli(opcoes: OpcoesOwcli): Promise<number | null> {
-  return abrirSessao(() => backend.abrirOwcli(opcoes, 100, 30));
+/**
+ * O agente OwCLI, com os modelos do OpenWeights, na pasta do projeto (ou numa
+ * pasta avulsa nova). A lista de conversas é relida logo: a que se continua
+ * sobe para o topo sem esperar a sessão acabar.
+ */
+export async function novoOwcli(opcoes: OpcoesOwcli): Promise<number | null> {
+  const id = await abrirSessao(() => backend.abrirOwcli(opcoes, 100, 30));
+  if (id != null) void carregarHistorico();
+  return id;
 }
 
 /** Continua uma conversa gravada, na pasta dela, com o modo recomendado. */
@@ -659,6 +731,74 @@ export async function carregarHistorico(): Promise<void> {
 export async function renomearConversa(id: string, nome: string): Promise<void> {
   await backend.renomear(id, nome);
   await carregarHistorico();
+}
+
+/**
+ * Excluir, primeiro passo: arquiva e tira da lista. O apagar de verdade
+ * (`excluirConversa`) vem quando o Desfazer expira; se o app fechar antes, o
+ * próximo arranque termina. Rejeita com o erro do backend (aba aberta,
+ * conversa que já não existe).
+ */
+export async function arquivarConversa(id: string): Promise<void> {
+  await backend.arquivar(id);
+  mudar({ historico: estado.historico.filter((c) => c.id !== id) });
+}
+
+/** O Desfazer: a conversa volta para a lista, no lugar dela. */
+export async function desfazerExclusao(id: string): Promise<void> {
+  const volta = await backend.desarquivar(id);
+  if (!volta) {
+    // Não havia arquivada com esse id: a lista do backend é a que vale.
+    await carregarHistorico();
+    return;
+  }
+  const outras = estado.historico.filter((c) => c.id !== id);
+  mudar({ historico: [...outras, volta].sort((a, b) => b.atualizadaEm - a.atualizadaEm) });
+}
+
+/**
+ * Apaga de vez a conversa arquivada. A pasta avulsa vazia vai junto; com
+ * arquivos, só com `apagarPasta`. Pasta de projeto, ou em uso, nunca.
+ */
+export function excluirConversa(id: string, apagarPasta: boolean): Promise<Exclusao> {
+  return backend.excluir(id, apagarPasta);
+}
+
+/** Quantos arquivos há na pasta, para perguntar com números. */
+export function resumoDaPasta(caminho: string): Promise<ResumoDaPasta> {
+  return backend.resumoDaPasta(caminho);
+}
+
+/** Relê os projetos. Falhar aqui não é erro da tela. */
+export async function carregarProjetos(): Promise<void> {
+  try {
+    mudar({ projetos: await backend.projetos() });
+  } catch (e) {
+    console.warn("projetos do OwCLI:", e);
+  }
+}
+
+/** Sem `pasta`, o backend cria `~/OwCLI/projetos/<nome>`. Rejeita com o motivo. */
+export async function criarProjeto(nome: string, pasta: string | null): Promise<ProjetoOwcli> {
+  const projeto = await backend.criarProjeto(nome, pasta);
+  await carregarProjetos();
+  return projeto;
+}
+
+export async function renomearProjeto(id: string, nome: string): Promise<void> {
+  await backend.renomearProjeto(id, nome);
+  await carregarProjetos();
+}
+
+/** Só tira da lista: a pasta e as conversas ficam (elas passam às soltas). */
+export async function removerProjeto(id: string): Promise<void> {
+  await backend.removerProjeto(id);
+  await carregarProjetos();
+}
+
+/** Tira o aviso de erro da tela (quem o mostrou de outro jeito). */
+export function limparErro() {
+  mudar({ erro: null });
 }
 
 async function abrirSessao(abrir: () => Promise<number>): Promise<number | null> {
@@ -806,6 +946,15 @@ const backendTauri: Backend = {
   aoInstalar: (f) => listen<EventoDoRuntime>("owcli-runtime", f),
   modelos: () => invoke<ModelosDoOwcli>("owcli_modelos"),
   renomear: (id, nome) => invoke<void>("owcli_renomear", { id, nome }),
+  projetos: () => invoke<ProjetoOwcli[]>("owcli_projetos"),
+  criarProjeto: (nome, pasta) => invoke<ProjetoOwcli>("owcli_projeto_criar", { nome, pasta }),
+  renomearProjeto: (id, nome) => invoke<void>("owcli_projeto_renomear", { id, nome }),
+  removerProjeto: (id) => invoke<void>("owcli_projeto_remover", { id }),
+  arquivar: (id) => invoke<void>("owcli_arquivar", { id }),
+  desarquivar: (id) => invoke<SessaoPassada | null>("owcli_desarquivar", { id }),
+  excluir: (id, apagarPasta) => invoke<Exclusao>("owcli_excluir", { id, apagarPasta }),
+  resumoDaPasta: (caminho) => invoke<ResumoDaPasta>("owcli_pasta_resumo", { caminho }),
+  concluirExclusoesPendentes: () => invoke<Exclusao[]>("owcli_concluir_exclusoes_pendentes"),
   async anexar(id, desde, onBloco) {
     const { Channel } = await import("@tauri-apps/api/core");
     const canal = new Channel<ArrayBuffer>();
@@ -829,6 +978,9 @@ function backendSimulado(): Backend {
     fim: number;
     linha: string;
     destino: ((b: ArrayBuffer) => void) | null;
+    /** A conversa do agente: a retomada, ou a que nasce na primeira mensagem. */
+    conversa: string | null;
+    modelo: string | null;
   }
   const sessoes = new Map<number, Simulada>();
   let proximo = 1;
@@ -857,6 +1009,7 @@ function backendSimulado(): Backend {
       pasta: "/home/voce/projetos/api",
       modelo: "local:Qwen3-Coder-30B",
       atualizadaEm: agora - 2 * 3600,
+      arquivada: false,
     },
     {
       id: "01a0e5f2-7b1c-7aa0-9e4d-2f7c1d0b8a31",
@@ -865,8 +1018,78 @@ function backendSimulado(): Backend {
       pasta: "/home/voce/projetos/web",
       modelo: "openrouter:qwen/qwen3-coder",
       atualizadaEm: agora - 3 * 86400,
+      arquivada: false,
     },
   ];
+
+  // Projetos, pastas e exclusões, só em memória. A pasta pessoal simulada é
+  // `/home/voce`; as avulsas nascem em `~/OwCLI/<id>`. Os testes ligam antes
+  // de a página carregar: `__owcliPastasSumidas` (caminhos que não existem
+  // mais) e `__pastaEscolhida` (o que o "Escolher pasta" devolve, em api.ts).
+  const PESSOAL = "/home/voce";
+  const RAIZ = `${PESSOAL}/OwCLI`;
+  const projetos: ProjetoOwcli[] = [];
+  const arquivadas = new Map<string, SessaoPassada>();
+  const pendentes = new Set<string>();
+  /** Arquivos e bytes das pastas que a simulação criou ou "escreveu". */
+  const pastas = new Map<string, { arquivos: number; bytes: number }>();
+  const sumidas = () =>
+    new Set(
+      ((globalThis as { __owcliPastasSumidas?: string[] }).__owcliPastasSumidas ?? []).map(
+        chaveDaPasta,
+      ),
+    );
+  const existe = (pasta: string) => !sumidas().has(chaveDaPasta(pasta));
+  const doisDigitos = (n: number) => String(n).padStart(2, "0");
+  function idAvulso(): string {
+    const d = new Date();
+    const hex = Math.floor(Math.random() * 0x10000).toString(16).padStart(4, "0");
+    return (
+      `${d.getUTCFullYear()}${doisDigitos(d.getUTCMonth() + 1)}${doisDigitos(d.getUTCDate())}-` +
+      `${doisDigitos(d.getUTCHours())}${doisDigitos(d.getUTCMinutes())}${doisDigitos(d.getUTCSeconds())}-${hex}`
+    );
+  }
+  function nomeDoProjeto(nome: string): string {
+    const n = nome.trim();
+    if (!n) throw "owcli-projeto-nome: dê um nome ao projeto.";
+    if ([...n].length > 80 || /[\r\n]/.test(n)) {
+      throw "owcli-projeto-nome: use um nome de até 80 caracteres, numa linha só.";
+    }
+    return n;
+  }
+  const porNome = (a: ProjetoOwcli, b: ProjetoOwcli) =>
+    a.nome.localeCompare(b.nome, undefined, { sensitivity: "base" });
+  /** Alguma aba viva do agente está nesta conversa (ou na pasta avulsa dela)? */
+  function aberta(c: SessaoPassada): boolean {
+    return [...sessoes.values()].some(
+      (s) =>
+        s.resumo.viva &&
+        s.resumo.tipo.kind === "owCli" &&
+        (s.conversa === c.id ||
+          (pareceAvulsa(c.pasta) && chaveDaPasta(s.resumo.pasta) === chaveDaPasta(c.pasta))),
+    );
+  }
+  function excluirJa(id: string, apagarPasta: boolean): Exclusao {
+    const c = arquivadas.get(id) ?? conversas.find((x) => x.id === id);
+    pendentes.delete(id);
+    if (!c) return { id, pasta: null, pastaApagada: false, pastaComArquivos: false };
+    arquivadas.delete(id);
+    const i = conversas.indexOf(c);
+    if (i >= 0) conversas.splice(i, 1);
+    const chave = chaveDaPasta(c.pasta);
+    const emUso =
+      [...conversas, ...arquivadas.values()].some((x) => chaveDaPasta(x.pasta) === chave) ||
+      [...sessoes.values()].some((s) => s.resumo.viva && chaveDaPasta(s.resumo.pasta) === chave);
+    const conteudo = pastas.get(c.pasta);
+    if (!pareceAvulsa(c.pasta) || emUso || !conteudo) {
+      return { id, pasta: c.pasta, pastaApagada: false, pastaComArquivos: false };
+    }
+    if (conteudo.arquivos > 0 && !apagarPasta) {
+      return { id, pasta: c.pasta, pastaApagada: false, pastaComArquivos: true };
+    }
+    pastas.delete(c.pasta);
+    return { id, pasta: c.pasta, pastaApagada: true, pastaComArquivos: false };
+  }
 
   function emitir(s: Simulada, texto: string) {
     const dados = cod.encode(texto);
@@ -879,6 +1102,36 @@ function backendSimulado(): Backend {
     s.destino?.(msg.buffer);
   }
   const prompt = (s: Simulada) => emitir(s, "\x1b[32mvoce@navegador\x1b[0m:~$ ");
+
+  /**
+   * Uma mensagem para o agente simulado. A primeira grava a conversa (como o
+   * OwCLI, que só a lista depois dela); "escreva …" põe 12 arquivos na pasta,
+   * para o excluir ter o que perguntar.
+   */
+  function responderComoAgente(s: Simulada, texto: string) {
+    let c = conversas.find((x) => x.id === s.conversa);
+    if (!c) {
+      c = {
+        id: crypto.randomUUID(),
+        titulo: texto,
+        renomeada: false,
+        pasta: s.resumo.pasta,
+        modelo: s.modelo,
+        atualizadaEm: Math.floor(Date.now() / 1000),
+        arquivada: false,
+      };
+      conversas.push(c);
+      s.conversa = c.id;
+    }
+    c.atualizadaEm = Math.floor(Date.now() / 1000);
+    if (/^escreva\b/i.test(texto)) {
+      const atual = pastas.get(s.resumo.pasta) ?? { arquivos: 0, bytes: 0 };
+      pastas.set(s.resumo.pasta, { arquivos: atual.arquivos + 12, bytes: atual.bytes + 3_565_158 });
+      emitir(s, "• escrevi 12 arquivos.\r\n");
+    } else {
+      emitir(s, "• entendido.\r\n");
+    }
+  }
 
   function nova(titulo: string, tipo: TipoSessao, pasta: string): Simulada {
     const id = proximo++;
@@ -899,6 +1152,8 @@ function backendSimulado(): Backend {
       fim: 0,
       linha: "",
       destino: null,
+      conversa: null,
+      modelo: null,
     };
     sessoes.set(id, s);
     return s;
@@ -907,14 +1162,104 @@ function backendSimulado(): Backend {
   return {
     listar: async () => [...sessoes.values()].map((s) => ({ ...s.resumo })),
     async abrirOwcli(opcoes) {
-      const s = nova("OwCLI", { kind: "owCli" }, opcoes.pasta ?? "~");
+      // Como o backend: sem pasta, uma avulsa nova; ao retomar, a avulsa que
+      // sumiu é recriada e qualquer outra é erro.
+      let pasta = opcoes.pasta?.trim() || null;
+      if (pasta && !existe(pasta)) {
+        if (!opcoes.retomar || !pareceAvulsa(pasta)) {
+          throw opcoes.retomar
+            ? `owcli-pasta-sumiu: a pasta ${pasta} não existe mais; recrie-a ou exclua a conversa.`
+            : `a pasta ${pasta} não existe`;
+        }
+      }
+      if (!pasta) pasta = `${RAIZ}/${idAvulso()}`;
+      if (pareceAvulsa(pasta) && !pastas.has(pasta)) pastas.set(pasta, { arquivos: 0, bytes: 0 });
+      const s = nova("OwCLI", { kind: "owCli" }, pasta);
+      s.conversa = opcoes.retomar ?? null;
+      s.modelo = opcoes.modelo ?? null;
       emitir(s, "\x1b[2m>_\x1b[0m \x1b[1mOwCLI\x1b[0m \x1b[2m(v0.157.1)\x1b[0m\r\n\r\n");
       if (opcoes.retomar) emitir(s, `retomando ${opcoes.retomar}\r\n`);
       emitir(s, `modelo: ${opcoes.modelo ?? "padrão"}\r\n`);
       emitir(s, `aprovação: ${opcoes.aprovacao} · sandbox: ${opcoes.sandbox}\r\n\r\n› `);
       return s.resumo.id;
     },
-    historico: async () => conversas.map((c) => ({ ...c })),
+    historico: async () =>
+      [...conversas].sort((a, b) => b.atualizadaEm - a.atualizadaEm).map((c) => ({ ...c })),
+    projetos: async () =>
+      [...projetos].sort(porNome).map((p) => ({ ...p, pastaExiste: existe(p.pasta) })),
+    async criarProjeto(nome, pasta) {
+      const n = nomeDoProjeto(nome);
+      let caminho = pasta?.trim() || null;
+      if (caminho) {
+        if (!existe(caminho)) throw `owcli-projeto-pasta: a pasta ${caminho} não existe.`;
+        const chave = chaveDaPasta(caminho);
+        if (chave === PESSOAL || PESSOAL.startsWith(`${chave}/`) || chave === "/") {
+          throw "owcli-projeto-pasta: a pasta pessoal (ou uma que a contém) não pode ser a pasta de um projeto.";
+        }
+        if (chave === RAIZ || (chave.startsWith(`${RAIZ}/`) && !chave.startsWith(`${RAIZ}/projetos/`))) {
+          throw `owcli-projeto-pasta: dentro de ${RAIZ} só as pastas de projetos/ podem ser de projeto; as outras são das conversas avulsas.`;
+        }
+        const dono = projetos.find((p) => chaveDaPasta(p.pasta) === chave);
+        if (dono) throw `owcli-projeto-pasta: a pasta ${caminho} já é do projeto "${dono.nome}".`;
+      } else {
+        const base = `${RAIZ}/projetos/${slugDoProjeto(n)}`;
+        let k = 1;
+        const ocupada = (c: string) => pastas.has(c) || projetos.some((p) => p.pasta === c);
+        while (ocupada(k === 1 ? base : `${base}-${k}`)) k++;
+        caminho = k === 1 ? base : `${base}-${k}`;
+        pastas.set(caminho, { arquivos: 0, bytes: 0 });
+      }
+      const p: ProjetoOwcli = {
+        id: Math.random().toString(16).slice(2, 18).padEnd(16, "0"),
+        nome: n,
+        pasta: caminho,
+        criadoEm: Math.floor(Date.now() / 1000),
+        pastaExiste: true,
+      };
+      projetos.push(p);
+      return { ...p };
+    },
+    async renomearProjeto(id, nome) {
+      const p = projetos.find((x) => x.id === id);
+      if (!p) throw "owcli-projeto-inexistente: este projeto não existe mais.";
+      p.nome = nomeDoProjeto(nome);
+    },
+    async removerProjeto(id) {
+      const i = projetos.findIndex((x) => x.id === id);
+      if (i >= 0) projetos.splice(i, 1);
+    },
+    async arquivar(id) {
+      const c = conversas.find((x) => x.id === id);
+      if (!c) throw "owcli-conversa-inexistente: esta conversa não existe mais.";
+      if (aberta(c)) {
+        throw "owcli-aba-aberta: esta conversa está aberta numa aba; feche a aba antes de excluí-la.";
+      }
+      conversas.splice(conversas.indexOf(c), 1);
+      arquivadas.set(id, { ...c, arquivada: true });
+      pendentes.add(id);
+    },
+    async desarquivar(id) {
+      const c = arquivadas.get(id);
+      pendentes.delete(id);
+      if (!c) return null;
+      arquivadas.delete(id);
+      const volta = { ...c, arquivada: false };
+      conversas.push(volta);
+      return { ...volta };
+    },
+    async excluir(id, apagarPasta) {
+      const c = arquivadas.get(id) ?? conversas.find((x) => x.id === id);
+      if (c && aberta(c)) {
+        throw "owcli-aba-aberta: esta conversa está aberta numa aba; feche a aba antes de excluí-la.";
+      }
+      return excluirJa(id, apagarPasta);
+    },
+    async resumoDaPasta(caminho) {
+      const conteudo = existe(caminho) ? pastas.get(caminho) : undefined;
+      if (!conteudo) return { arquivos: 0, bytes: 0, avulsa: false };
+      return { ...conteudo, avulsa: pareceAvulsa(caminho) };
+    },
+    concluirExclusoesPendentes: async () => [...pendentes].map((id) => excluirJa(id, false)),
     // Os testes do agente ligam estes antes de a página carregar:
     // `__owcliSemSuporte` (sem pacote para a máquina), `__owcliNaoInstalado`
     // (pede a instalação) e `__owcliFalhaAoInstalar` (a instalação falha).
@@ -1008,9 +1353,12 @@ function backendSimulado(): Backend {
             s.resumo.viva = false;
             aviso?.(id, { kind: "saiu", codigo: 0 });
             return;
+          } else if (cmd && s.resumo.tipo.kind === "owCli") {
+            responderComoAgente(s, s.linha.trim());
           } else if (cmd) emitir(s, `${cmd}: comando não simulado no navegador\r\n`);
           s.linha = "";
-          prompt(s);
+          if (s.resumo.tipo.kind === "owCli") emitir(s, "› ");
+          else prompt(s);
         } else if (c === "\x7f") {
           if (s.linha) {
             s.linha = s.linha.slice(0, -1);
