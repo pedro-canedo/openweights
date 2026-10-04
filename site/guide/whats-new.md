@@ -1,5 +1,23 @@
 # What's new
 
+## 0.28.0
+
+**OwCLI gets projects, and a new conversation no longer opens in your home
+folder.** With no folder chosen, the agent opened in your home folder, and
+with the recommended sandbox it could write anywhere in it. Now each
+conversation without a project gets a folder of its own under `~/OwCLI`, and a
+**project** — a name and a folder, new or an existing repository — groups the
+conversations held in it, as on claude.ai. Conversations can also be
+**deleted**, with **Undo** for 8 seconds; an empty standalone folder goes with
+it, and if it holds files the app asks first. See [OwCLI](/guide/owcli).
+
+**Disable P2 for CUDA.** While CUDA runs, the NVIDIA driver keeps memory below
+its stock clock, and generating tokens depends on that bandwidth. A new option
+on the GPU power card writes a driver profile just for `llama-server` and
+`llama-bench` that brings VRAM back to its stock clock — about 2–3% more
+tokens per second on an RTX 3090. Unchecking deletes the profile. Windows
+only; see [local API](/integrations/local-api).
+
 ## 0.27.2
 
 **OwCLI no longer gets stuck on "high demand" after a cut-off tool call.** On a

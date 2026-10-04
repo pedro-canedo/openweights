@@ -1,5 +1,23 @@
 # Novidades
 
+## 0.28.0
+
+**O OwCLI ganha projetos, e a conversa nova não abre mais na sua pasta
+pessoal.** Sem pasta escolhida, o agente abria na pasta pessoal, e com o
+sandbox recomendado podia escrever em qualquer lugar dela. Agora cada conversa
+sem projeto ganha uma pasta só dela em `~/OwCLI`, e um **projeto** — um nome e
+uma pasta, nova ou um repositório que já existe — junta as conversas feitas
+nele, como no claude.ai. Conversas também podem ser **excluídas**, com
+**Desfazer** por 8 segundos; a pasta avulsa vazia vai junto, e se houver
+arquivos nela o app pergunta antes. Veja o [OwCLI](/pt/guia/owcli).
+
+**Desativar P2 em CUDA.** Com CUDA rodando, o driver NVIDIA deixa a memória
+abaixo do clock de fábrica, e gerar tokens depende dessa banda. Uma opção nova
+no card Energia da GPU grava no driver um perfil só para o `llama-server` e o
+`llama-bench` que devolve a VRAM ao clock de fábrica — uns 2–3% de tokens por
+segundo numa RTX 3090. Desmarcar apaga o perfil. Só no Windows; veja
+[API local](/pt/integracoes/api-local).
+
 ## 0.27.2
 
 **O OwCLI não fica mais preso em "high demand" depois de uma chamada de

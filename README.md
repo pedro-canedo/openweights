@@ -52,6 +52,9 @@ Windows, macOS and Linux.
   with the app's models, side by side in a grid of 1, 2 or 4 panes. The agent
   installs the first time, with its size shown beforehand and the package
   checked against the sha256 built into the app.
+  Conversations live in projects (a new folder or an existing repository), and
+  one without a project gets a folder of its own under `~/OwCLI`, never your
+  home folder; deleting one comes with Undo.
   Sessions keep running when you switch screens, and one that needs you gets a
   mark in the list and, with the window unfocused, a system notification.
 - 🧭 **Simple to start, everything when you want it** — a new install opens in
