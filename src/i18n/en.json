@@ -1643,7 +1643,35 @@
     "applying": "applying…",
     "range": "The driver accepts {{min}} W to {{max}} W.",
     "notPersistent": "The limit returns to stock when you restart the computer or the driver reloads — that is NVIDIA's design, and no application works around it.",
-    "needsAdmin": "Applying requires administrator: Windows will ask for confirmation."
+    "needsAdmin": "Applying requires administrator: Windows will ask for confirmation.",
+    "p2": {
+      "toggle": "Disable P2 for CUDA (VRAM at stock clock)",
+      "what": "While CUDA runs, the NVIDIA driver puts the card in the P2 state, with memory below its stock clock — on an RTX 3090, 9501 MHz instead of 9751. Generating tokens is bound by that bandwidth, so the difference is worth about 2–3% tokens per second. This option writes an application profile to the driver, “OpenWeights (llama.cpp)”, with “CUDA - Force P2 State” off — the same thing NVIDIA does for Discord and OBS. Unchecking deletes the profile.",
+      "stateDefault": "In the driver now: the default (P2 forced on).",
+      "stateOff": "In the driver now: forced P2 off (profile “{{perfil}}”).",
+      "statePartial": "In the driver now: only some of the executables have P2 off. Check it again to finish.",
+      "readError": "Could not read the driver profile: {{erro}}",
+      "lost": "The driver lost the setting — a driver update usually resets profiles.",
+      "lostShort": "the driver lost the P2 setting",
+      "reapply": "Apply again",
+      "appliedOff": "Applied — takes effect the next time the server starts.",
+      "appliedOn": "Restored — takes effect the next time the server starts.",
+      "restarted": "Server restarted: it is in effect.",
+      "foreign": "llama-server or llama-bench was already in another driver profile; the setting was written there — only it — and comes out of it when you uncheck: {{perfis}}.",
+      "ranElevated": "Ran as administrator:",
+      "appliesToAll": "It applies to any llama-server.exe and llama-bench.exe on this machine, including other programs' copies.",
+      "needsAdmin": "Writing to the driver may need administrator: Windows will ask for confirmation.",
+      "driverUpdate": "A driver update can reset the profile. The card tells you when that happens.",
+      "temperature": "Memory runs at its stock clock and gets a little warmer. On GDDR6X cards (RTX 3080, 3090), watch the memory junction temperature in a monitor such as HWiNFO — the driver does not report it on GeForce cards.",
+      "errors": {
+        "cancelado": "The administrator request was declined. Nothing changed in the driver.",
+        "admin": "The driver refused the write even as administrator.",
+        "nao-confirmado": "The driver accepted it, but reading it back does not show the change. Check the state above.",
+        "nao-suportado": "This driver does not offer application profiles through NVAPI.",
+        "driver": "The driver refused: {{detalhe}}",
+        "auxiliar": "The administrator helper failed: {{detalhe}}"
+      }
+    }
   },
   "generation": {
     "queued": "Queued",

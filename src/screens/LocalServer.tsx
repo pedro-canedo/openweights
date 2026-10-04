@@ -244,7 +244,7 @@ export default function LocalServer() {
           {!(tuneAberto && selectedModel) && <ComparisonCard model={selectedModel} />}
           <BenchHistoryCard model={selectedModel} running={running} />
           <SpecCard model={selectedModel} />
-          <PowerCard />
+          <PowerCard running={running} />
         </div>
       )}
 

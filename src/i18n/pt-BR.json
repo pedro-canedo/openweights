@@ -1643,7 +1643,35 @@
     "applying": "aplicando…",
     "range": "O driver aceita de {{min}} W a {{max}} W.",
     "notPersistent": "O limite volta ao padrão quando você reinicia o computador ou o driver recarrega — é assim que a NVIDIA fez, e nenhum aplicativo contorna isso.",
-    "needsAdmin": "Aplicar exige administrador: o Windows vai pedir confirmação."
+    "needsAdmin": "Aplicar exige administrador: o Windows vai pedir confirmação.",
+    "p2": {
+      "toggle": "Desativar P2 em CUDA (VRAM no clock de fábrica)",
+      "what": "Com CUDA rodando, o driver NVIDIA põe a placa no estado P2, com a memória abaixo do clock de fábrica — numa RTX 3090, 9501 MHz em vez de 9751. Gerar tokens é limitado por essa banda, então a diferença vale uns 2–3% de tokens por segundo. A opção grava no driver um perfil de aplicativo, “OpenWeights (llama.cpp)”, com “CUDA - Force P2 State” desligado — o mesmo que a NVIDIA faz para o Discord e o OBS. Desmarcar apaga o perfil.",
+      "stateDefault": "No driver agora: o padrão (P2 forçado ligado).",
+      "stateOff": "No driver agora: P2 forçado desligado (perfil “{{perfil}}”).",
+      "statePartial": "No driver agora: só parte dos executáveis está com o P2 desligado. Marque de novo para completar.",
+      "readError": "Não deu para ler o perfil do driver: {{erro}}",
+      "lost": "O driver perdeu a configuração — uma atualização de driver costuma zerar os perfis.",
+      "lostShort": "o driver perdeu o ajuste de P2",
+      "reapply": "Reaplicar",
+      "appliedOff": "Aplicado — vale a partir do próximo início do servidor.",
+      "appliedOn": "Restaurado — vale a partir do próximo início do servidor.",
+      "restarted": "Servidor reiniciado: já vale.",
+      "foreign": "O llama-server ou o llama-bench já estava em outro perfil do driver; o ajuste foi gravado lá — só ele — e sai de lá ao desmarcar: {{perfis}}.",
+      "ranElevated": "Rodou como administrador:",
+      "appliesToAll": "Vale para qualquer llama-server.exe e llama-bench.exe desta máquina, inclusive os de outros programas.",
+      "needsAdmin": "Gravar no driver pode exigir administrador: o Windows vai pedir confirmação.",
+      "driverUpdate": "Uma atualização do driver pode zerar o perfil. O card avisa quando isso acontece.",
+      "temperature": "A memória passa a trabalhar no clock de fábrica e esquenta um pouco mais. Nas placas com GDDR6X (RTX 3080, 3090), acompanhe a temperatura de junção da memória num monitor como o HWiNFO — o driver não a mostra nas GeForce.",
+      "errors": {
+        "cancelado": "O pedido de administrador foi recusado. Nada mudou no driver.",
+        "admin": "O driver recusou a gravação mesmo como administrador.",
+        "nao-confirmado": "O driver aceitou, mas a releitura não mostra a mudança. Confira o estado acima.",
+        "nao-suportado": "Este driver não oferece perfis de aplicativo pela NVAPI.",
+        "driver": "O driver recusou: {{detalhe}}",
+        "auxiliar": "O auxiliar de administrador falhou: {{detalhe}}"
+      }
+    }
   },
   "generation": {
     "queued": "Na fila",
