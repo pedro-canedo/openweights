@@ -9,8 +9,10 @@
 #
 # A saída é UMA issue "OwCLI: rust-vX.Y.Z disponível": se já existe uma aberta
 # de uma tag anterior, ela é renomeada e atualizada em vez de nascer outra; se
-# o fork alcançou o upstream, ela é fechada. Nunca faz merge: sincronizar é a
-# skill, com o Pedro olhando.
+# o fork alcançou o upstream, ela é fechada. Fechar a issue à mão dispensa o
+# aviso daquela tag (o Pedro vai esperar a próxima): ela não renasce toda
+# semana, e uma tag mais nova, com outro título, volta a avisar. Nunca faz
+# merge: sincronizar é a skill, com o Pedro olhando.
 
 name: OwCLI upstream
 
@@ -85,6 +87,18 @@ jobs:
           fi
 
           titulo="OwCLI: $ultima disponível"
+
+          # Sem issue aberta, uma FECHADA com este mesmo título é aviso dispensado.
+          if [ -z "$aberta" ]; then
+            dispensada=$(gh issue list --state closed --limit 200 --json number,title \
+              --jq "[.[] | select(.title == \"$titulo\")][0].number // empty")
+            if [ -n "$dispensada" ]; then
+              echo "o aviso de $ultima foi dispensado (issue #$dispensada fechada à mão)"
+              echo "- aviso de \`$ultima\` dispensado: issue #$dispensada fechada à mão" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
+
           corpo=$(cat <<EOF
           O OpenAI Codex CLI publicou \`$ultima\`; o fork [$FORK](https://github.com/$FORK) está em \`$base\` (linha "Base atual" do \`FORK.md\`), e o app embute o runtime \`${revisao:0:8}\`.
 
@@ -97,7 +111,7 @@ jobs:
           python scripts/owcli-upstream.py status --alvo $ultima
           \`\`\`
 
-          Ele mostra os conflitos previstos, os arquivos da tabela "Como reaplicar" do \`FORK.md\` que mudaram e as features novas que o ow-launch talvez precise desligar. Esta issue é atualizada a cada semana e fechada sozinha quando o \`FORK.md\` do fork registrar a tag nova.
+          Ele mostra os conflitos previstos, os arquivos da tabela "Como reaplicar" do \`FORK.md\` que mudaram e as features novas que o ow-launch talvez precise desligar. Esta issue é atualizada a cada semana e fechada sozinha quando o \`FORK.md\` do fork registrar a tag nova. Fechá-la à mão dispensa o aviso desta versão; uma tag mais nova abre outra.
           EOF
           )
 

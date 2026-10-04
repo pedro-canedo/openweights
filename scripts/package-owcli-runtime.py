@@ -111,10 +111,26 @@ def cabeca_do_git(fonte):
     return subprocess.check_output(["git", "-C", str(fonte), "rev-parse", "HEAD"], text=True).strip()
 
 
-def conferir_revisao(fonte, revisao):
+def mudancas_sem_commit(fonte):
+    """Os arquivos versionados do fork mudados e não commitados (`git status`)."""
+    saida = subprocess.check_output(
+        ["git", "-C", str(fonte), "status", "--porcelain", "--untracked-files=no"], text=True
+    )
+    return [linha[3:] for linha in saida.splitlines() if linha.strip()]
+
+
+def conferir_revisao(fonte, revisao, limpo=False):
     cabeca = cabeca_do_git(fonte)
     if cabeca != revisao:
         raise SystemExit(f"o fork em {fonte} está em {cabeca}, o pin é {revisao}")
+    # O build compila o working tree, e a CI compila o commit: um Cargo.lock
+    # reescrito por um `cargo build` sem --locked passaria aqui e falharia lá.
+    sujos = mudancas_sem_commit(fonte) if limpo else []
+    if sujos:
+        raise SystemExit(
+            f"o fork em {fonte} tem mudanças sem commit ({', '.join(sujos[:5])}"
+            f"{'…' if len(sujos) > 5 else ''}): o pacote seria outro que o do pin {revisao}"
+        )
 
 
 def versao_do_workspace(fonte):
@@ -137,7 +153,7 @@ def versao_do_workspace(fonte):
 def build(args):
     fonte = args.source.resolve()
     alvo = alvo_de(args)
-    conferir_revisao(fonte, args.revision)
+    conferir_revisao(fonte, args.revision, limpo=True)
     rs = fonte / "codex-rs"
     env = dict(os.environ)
     env.update(

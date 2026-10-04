@@ -28,7 +28,9 @@ FORK=C:/Users/Pedro/projetos-pessoais/ai/owcli
 
 A lei é o `$FORK/FORK.md`: leia-o inteiro antes do passo 2. Resumo das regras que este
 roteiro aplica: só tag estável `rust-vX.Y.Z` (nada de -alpha/-beta); merge, **nunca rebase**,
-numa branch `sync/upstream-<tag>`; `Cargo.lock` regenerado, nunca mesclado à mão; nomes
+numa branch `sync/upstream-<tag>` que entra na `main` com `git merge --no-ff` (a regra 4 do
+`FORK.md` ainda fala em PR: o passo 5 a alinha a este fluxo); `Cargo.lock` regenerado sempre,
+nunca mesclado à mão; nomes
 internos `codex-*` mantidos; workflows do upstream **desligados** (não apagados);
 `dependabot` e `CODEOWNERS` apagados; cada ponto editado do upstream leva o comentário
 `OwCLI (fork)` e uma linha na tabela "Arquivos do upstream editados".
@@ -70,27 +72,51 @@ cd "$FORK"
 git status --short                 # tem de estar limpo
 git switch main && git pull --ff-only origin main
 python "$APP/scripts/owcli-upstream.py" marcadores --fork "$FORK" --rev HEAD   # anote o total
+BASE=rust-vA.B.C                    # a base que o relatório mostrou
 git switch -c sync/upstream-rust-vX.Y.Z
 git merge --no-ff rust-vX.Y.Z -m "Sincroniza com o upstream rust-vX.Y.Z"
+git diff --name-only --diff-filter=U   # os arquivos em conflito
 ```
 
-Conflitos:
+Conflitos, **nesta ordem**. O `git checkout --theirs` só troca o conteúdo: o arquivo continua
+em conflito até o `git add` (ou o `git rm`) que o marca como resolvido.
 
-- **Arquivos da tabela do `FORK.md`:** resolva com a coluna "Como reaplicar": fique com a
-  versão do upstream e reaplique o trecho marcado `OwCLI (fork)` (procure-o na versão de
-  antes com `git show HEAD:<arquivo> | grep -n -A8 "OwCLI (fork)"`).
-- **`codex-rs/Cargo.lock`:** nunca à mão. `git checkout --theirs codex-rs/Cargo.lock`, depois
-  `cd codex-rs && cargo update -w` (o `ow-launch` volta ao lock sem mexer nas versões da tag).
-- **Arquivos gerados** (ex.: `app-server-protocol/schema/precomputed/*.zst`, fixtures de
-  schema): `git checkout --theirs <arquivo>`; se o teste de schema reclamar, regenere com
-  `just write-app-server-schema` na raiz do fork.
-- **Arquivos do upstream sem marcador** (correções que eles copiaram para os dois ramos de
-  release): `git checkout --theirs <arquivo>`. Se algum tiver mudança nossa, ela tinha de
-  estar na tabela: pare e mostre ao Pedro.
+1. **Arquivos da tabela do `FORK.md`** (os `Cargo.toml` entre eles, que o `Cargo.lock` lê):
+   resolva com a coluna "Como reaplicar": fique com a versão do upstream e reaplique o
+   trecho marcado `OwCLI (fork)` (procure-o na versão de antes com
+   `git show HEAD:<arquivo> | grep -n -A8 "OwCLI (fork)"`). Depois, `git add <arquivo>`.
+2. **Arquivos do upstream sem marcador** (correções que eles copiaram para os dois ramos de
+   release): só com o fork NUNCA tendo mexido no arquivo desde a base:
+
+   ```bash
+   git diff --quiet "$BASE" HEAD -- <arquivo> && git checkout --theirs <arquivo> && git add <arquivo>
+   ```
+
+   Se o `git diff --quiet` sair 1, o fork mudou o arquivo sem registrar na tabela (o
+   relatório lista esses em "Arquivos que o fork mudou fora da tabela" — hoje o `NOTICE`,
+   com o parágrafo do OwCLI): **pare e mostre ao Pedro**; a resolução é à mão, e o arquivo
+   entra na tabela no passo 5.
+3. **Arquivos gerados** (ex.: `app-server-protocol/schema/precomputed/*.zst`, fixtures de
+   schema): `git checkout --theirs <arquivo> && git add <arquivo>`; se o teste de schema
+   reclamar, regenere com `just write-app-server-schema` na raiz do fork.
+4. **`dependabot.yaml` ou `CODEOWNERS` que o upstream mudou** (o fork os apagou: conflito
+   modify/delete, `DU` no `git status`): `git rm <arquivo>` dentro do próprio merge.
+5. **`codex-rs/Cargo.lock`: SEMPRE, com ou sem conflito**, depois dos `Cargo.toml`. O lock do
+   fork tem os membros do workspace na versão da base, e o da tag os tem em `0.0.0`: só o
+   nosso lado mexeu nessas linhas, então o git o mescla sem conflito e ele fica preso à versão
+   velha — e o `cargo build --locked` da CI recusa.
+
+   ```bash
+   git checkout rust-vX.Y.Z -- codex-rs/Cargo.lock      # o lock da tag (resolve o conflito, se houver)
+   (cd codex-rs && cargo update -w)                     # o ow-launch e os membros voltam, sem mexer nas versões da tag
+   (cd codex-rs && cargo metadata --locked --format-version 1 >/dev/null)   # tem de passar
+   git add codex-rs/Cargo.lock
+   ```
 
 Antes de concluir o merge:
 
 ```bash
+git diff --name-only --diff-filter=U   # tem de sair vazio
 python "$APP/scripts/owcli-upstream.py" marcadores --fork "$FORK"   # working tree: mesmo total do HEAD de antes
 git diff --cached --stat
 git commit                          # conclui o merge (mensagem já preenchida)
@@ -100,8 +126,8 @@ Se a contagem de marcadores não bater, algum ponto editado se perdeu: compare p
 com a contagem anotada e reaplique antes de commitar.
 
 Workflows novos do upstream (o relatório lista): **não apague**; eles são desligados no
-GitHub depois do push (passo 5). `dependabot.yaml` ou `CODEOWNERS` que o upstream recriou ou
-mudou: apague de novo (`git rm`) num commit próprio da branch.
+GitHub depois do push (passo 5). `dependabot.yaml` ou `CODEOWNERS` que o upstream recriou
+como arquivo novo, sem conflito: apague de novo (`git rm`) num commit próprio da branch.
 
 ## 3. Revisão do que trava o desenho
 
@@ -122,10 +148,21 @@ Leia o diff de verdade (`git diff rust-vBASE rust-vX.Y.Z -- <caminho>`), não s�
 - **`codex-rs/model-provider/src/provider.rs`:** o `if` do OwCLI no começo de
   `capabilities()` continua cobrindo as ferramentas hospedadas novas?
 - **app-server** (`codex-rs/app-server-protocol`): o histórico do app
-  (`$APP/src-tauri/src/owcli_historico.rs`) usa `initialize`, `thread/list` (campos `id`,
-  `name`, `preview`, `cwd`, `model`, `updatedAt`, `nextCursor`), `thread/name/set`,
-  `thread/archive`, `thread/unarchive` e `thread/delete`. Método renomeado ou campo mudado
-  = mudança no app.
+  (`$APP/src-tauri/src/owcli_historico.rs`) usa:
+  - `initialize`;
+  - `thread/list`: os parâmetros `limit`, `cursor`, `sortKey: "updated_at"` (enum
+    `ThreadSortKey`), `archived`, `modelProviders: []` e `sourceKinds` com a lista
+    `TODAS_AS_ORIGENS`, que tem de ter todas as variantes do enum `ThreadSourceKind` (uma nova
+    que falte deixa as conversas dela fora da varredura de quem apaga uma pasta; uma renomeada
+    derruba o pedido); e os campos `id`, `name`, `preview`, `cwd`, `model`, `updatedAt`,
+    `nextCursor`;
+  - `thread/read` (`thread.cwd`, `thread.createdAt`);
+  - `thread/name/set`, `thread/archive`, `thread/unarchive` e `thread/delete`;
+  - as mensagens de erro que `erro_de_inexistente` e `erro_de_aba_aberta` reconhecem
+    ("no rollout found for thread id", "thread not loaded", "already has an active writer").
+
+  O relatório compara as variantes do `ThreadSourceKind` com o `TODAS_AS_ORIGENS` do app.
+  Método renomeado, campo, parâmetro ou mensagem mudados = mudança no app.
 
 Mostre ao Pedro o que achou e o que vai mudar (no fork e no app) antes de seguir.
 
@@ -137,7 +174,7 @@ target passam fácil de 260 caracteres):
 ```bash
 export CARGO_TARGET_DIR=C:/owt
 cd "$FORK/codex-rs"
-cargo build --release --bin codex
+cargo build --locked --release --bin codex   # --locked: um lock inconsistente falha aqui, não na CI
 cargo test -p ow-launch
 cargo test -p codex-core owcli_achatar
 RUST_MIN_STACK=16777216 cargo test -p codex-tui    # sem a pilha maior, um teste aborta o binário inteiro
@@ -146,9 +183,12 @@ RUST_MIN_STACK=16777216 cargo test -p codex-tui    # sem a pilha maior, um teste
 Testes do upstream que falham fora da CI deles (worktree, git, largura de cabeçalho) estão
 no `FORK.md`: confira contra a tag pura antes de culpar o merge.
 
-Pacote e fumaça para o Windows, com o script da CI (a revisão é o HEAD da branch de sync):
+Pacote e fumaça para o Windows, com o script da CI (a revisão é o HEAD da branch de sync).
+O working tree do fork tem de estar limpo: a CI compila o commit, não o que ficou sem commit
+(o `build` do script recusa o fork com mudança em arquivo versionado).
 
 ```bash
+test -z "$(git -C "$FORK" status --porcelain --untracked-files=no)" || echo "commite antes (o Cargo.lock?)"
 REV=$(git -C "$FORK" rev-parse HEAD)
 S=<pasta de rascunho fora de %TEMP%>
 cd "$APP"
@@ -179,14 +219,23 @@ Base atual: `rust-vX.Y.Z` (AAAA-MM-DD).
 
 e acrescente uma linha a uma seção `## Sincronizações` (crie-a no fim do arquivo na
 primeira vez): data, de qual tag para qual, conflitos resolvidos, features que entraram no
-`DESLIGADOS`, testes que passaram. Commit na branch.
+`DESLIGADOS`, testes que passaram. Na mesma edição:
+
+- se a regra 4 ainda disser "num PR `sync/upstream-<tag>`", troque por "numa branch
+  `sync/upstream-<tag>`, mesclada na `main` com `git merge --no-ff`" — é o fluxo deste
+  roteiro (o Actions do fork está desligado: um PR não rodaria nada, e o merge `--no-ff` com
+  a linha em `## Sincronizações` já é o registro);
+- todo arquivo da seção "Arquivos que o fork mudou fora da tabela" do relatório que for do
+  upstream ganha linha na tabela "Arquivos do upstream editados" (o `NOTICE`: "o parágrafo
+  OwCLI no fim; reaplicar depois da versão do upstream"). Arquivo novo nosso não precisa.
+
+Commit na branch.
 
 **(ok do Pedro)** antes de cada comando abaixo:
 
 ```bash
 cd "$FORK"
-git fetch --refetch upstream                  # o clone blobless não empurra sem os objetos completos
-git push -u origin sync/upstream-rust-vX.Y.Z
+git push -u origin sync/upstream-rust-vX.Y.Z  # o clone é parcial: o push busca no upstream os blobs que faltam
 git switch main && git merge --no-ff sync/upstream-rust-vX.Y.Z -m "Merge da sincronização rust-vX.Y.Z"
 git push origin main
 ```
@@ -250,8 +299,12 @@ no formato das anteriores; o portão docs-parity cobra) e, se a base mudou de fo
 
 ## 7. Armadilhas conhecidas
 
-- **Clone parcial:** o fork é blobless; sem `git fetch --refetch upstream` o push pode
-  falhar por objeto ausente.
+- **Clone parcial:** o fork é blobless (`remote.upstream.promisor=true`,
+  `partialclonefilter=blob:none`). O push busca no upstream, sob demanda, os blobs que
+  faltam: o upstream tem de estar acessível na hora do push. `git fetch --refetch upstream`
+  **não** completa o clone (o `--refetch` reaplica o filtro da config e só baixa de novo
+  commits e árvores); para ter tudo local, `git fetch --refetch --no-filter upstream`, que
+  baixa o histórico inteiro do openai/codex.
 - **`workflow_dispatch`** só vê workflows da branch padrão: o commit do pin sobe sozinho
   para a main antes de rodar o workflow.
 - **macOS Intel** leva cerca de 2 h no runner; é alvo opcional (`continue-on-error`), o

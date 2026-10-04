@@ -13,8 +13,10 @@ Dois subcomandos, os que a skill owcli-atualizar-upstream chama:
               features (flags novas que podem falar com a internet e precisam
               entrar no `--disable` do ow-launch), workflows/dependabot/
               CODEOWNERS novos, o model-provider, o formato do pedido
-              Responses que o lr_owgw::reescritas assume e os métodos thread/*
-              do app-server que o histórico do app usa. Sai 0 se o fork já
+              Responses que o lr_owgw::reescritas assume, os métodos thread/*
+              do app-server que o histórico do app usa (e as origens do
+              ThreadSourceKind contra o TODAS_AS_ORIGENS do app) e os arquivos
+              que o fork mudou fora da tabela do FORK.md. Sai 0 se o fork já
               está na estável mais nova, 10 se há atualização, outro em erro.
   marcadores  conta os comentários `OwCLI (fork)` (por arquivo), para conferir
               depois do merge que nenhum ponto editado se perdeu. Sem --rev,
@@ -69,16 +71,38 @@ TERMOS_RESPONSES = [
 ]
 
 # O que o histórico do app (src-tauri/src/owcli_historico.rs) pede ao app-server.
-METODOS_DO_APP = ["initialize", "thread/list", "thread/name/set", "thread/archive", "thread/unarchive", "thread/delete"]
+METODOS_DO_APP = [
+    "initialize",
+    "thread/list",
+    "thread/read",
+    "thread/name/set",
+    "thread/archive",
+    "thread/unarchive",
+    "thread/delete",
+]
 TIPOS_DO_APP = [
     "ThreadListParams",
     "ThreadListResponse",
+    "ThreadReadParams",
+    "ThreadReadResponse",
     "ThreadArchiveParams",
     "ThreadUnarchiveParams",
     "ThreadDeleteParams",
     "ThreadSetNameParams",
+    "ThreadSourceKind",
+    "ThreadSortKey",
     "Thread",
 ]
+# As origens de conversa: o `thread/list` da varredura do excluir pede todas
+# pelo nome (TODAS_AS_ORIGENS, no app). Uma variante nova que o app não pede
+# fica fora da varredura; uma renomeada derruba o pedido.
+ENUM_DAS_ORIGENS = "ThreadSourceKind"
+ARQUIVO_DAS_ORIGENS = "codex-rs/app-server-protocol/src/protocol/v2/thread.rs"
+HISTORICO_DO_APP = Path(__file__).resolve().parents[1] / "src-tauri" / "src" / "owcli_historico.rs"
+# O que o fork mudou de propósito fora da tabela do FORK.md: os crates dele,
+# o próprio FORK.md, o lock (regenerado) e os arquivos que ele apagou.
+FORA_DA_TABELA_ESPERADO = re.compile(r"^(codex-rs/ow-[^/]+/|FORK\.md$|.*Cargo\.lock$)")
+APAGADOS_DE_PROPOSITO = re.compile(r"(^|/)(CODEOWNERS|dependabot\.ya?ml)$")
 
 
 # ── git ───────────────────────────────────────────────────────────────────
@@ -190,6 +214,55 @@ def desligados(texto):
 
 def metodos(texto):
     return dict(re.findall(r'^\s*(\w+)\s*=>\s*"([^"]+)"\s*\{', texto or "", re.M))
+
+
+def variantes_do_enum(texto, nome):
+    """Os nomes no fio das variantes de `pub enum <nome>` (o `rename_all` do
+    enum e os `#[serde(rename = "…")]` aplicados), ou None se ele não está."""
+    m = re.search(rf"((?:#\[[^\n]*\]\s*)*)pub enum {nome}\s*\{{(.*?)\n\}}", texto or "", re.S)
+    if not m:
+        return None
+    caixa = re.search(r'rename_all\s*=\s*"(\w+)"', m.group(1))
+    caixa = caixa.group(1) if caixa else None
+    variantes, renomeada = [], None
+    for linha in m.group(2).splitlines():
+        ren = re.search(r'#\[serde\(rename\s*=\s*"([^"]+)"', linha)
+        if ren:
+            renomeada = ren.group(1)
+            continue
+        v = re.match(r"\s*([A-Z]\w*)\s*(?:[,({]|$)", linha)
+        if not v:
+            continue
+        nome_v = v.group(1)
+        if renomeada:
+            variantes.append(renomeada)
+        elif caixa == "camelCase":
+            variantes.append(nome_v[0].lower() + nome_v[1:])
+        elif caixa == "snake_case":
+            variantes.append(re.sub(r"(?<!^)([A-Z])", r"_\1", nome_v).lower())
+        else:
+            variantes.append(nome_v)
+        renomeada = None
+    return variantes
+
+
+def origens_do_app(texto):
+    """A lista TODAS_AS_ORIGENS do histórico do app."""
+    m = re.search(r"const TODAS_AS_ORIGENS:[^=]*=\s*&\[(.*?)\];", texto or "", re.S)
+    return re.findall(r'"([^"]+)"', m.group(1)) if m else None
+
+
+def fora_da_tabela(fork, base, tabela):
+    """[(status, caminho)] do que o fork mudou desde a base sem registrar na
+    tabela do FORK.md. Um conflito num deles NÃO se resolve com --theirs."""
+    da_tabela = {c for c, _ in tabela}
+    return [
+        (st, c)
+        for st, c in nome_status(fork, base, "HEAD")
+        if c not in da_tabela
+        and not FORA_DA_TABELA_ESPERADO.match(c)
+        and not (st == "D" and APAGADOS_DE_PROPOSITO.search(c))
+    ]
 
 
 def tipos_tocados(fork, base, alvo, caminhos):
@@ -360,6 +433,15 @@ def status(args):
             mudou = "igual"
         r.append(f"| `{caminho}` | {mudou} | {reaplicar} |")
 
+    # O que o fork mudou sem marcador nem linha na tabela (o parágrafo do
+    # OwCLI no NOTICE, por exemplo): o `--theirs` da skill o apagaria.
+    soltos = fora_da_tabela(fork, base, tabela)
+    fora = {c for _, c in soltos}
+    r += ["", "## Arquivos que o fork mudou fora da tabela do FORK.md", ""]
+    r += ["Fora de `codex-rs/ow-*`, do FORK.md, do Cargo.lock e dos apagados de propósito. "
+          "Num conflito, **nada de `--theirs`**: reaplicar à mão e pôr o arquivo na tabela.", ""]
+    r += lista_ou_nada([f"{st} `{c}`" for st, c in soltos])
+
     # Conflitos previstos, sem tocar no working tree.
     print("prevendo conflitos (git merge-tree)…", file=sys.stderr, flush=True)
     conflitos, aviso = conflitos_previstos(fork, alvo)
@@ -373,6 +455,8 @@ def status(args):
             nota = []
             if c in da_tabela:
                 nota.append("da tabela do FORK.md")
+            if c in fora:
+                nota.append("**mudança do fork fora da tabela: nada de --theirs**")
             if c.endswith("Cargo.lock"):
                 nota.append("regenerar, não mesclar à mão")
             r.append(f"- `{c}`" + (f" — {'; '.join(nota)}" if nota else ""))
@@ -469,6 +553,29 @@ def status(args):
         "- tipos que o app lê e que mudaram: "
         + (", ".join(f"`{t}`" for t in tocados) + " — conferir `src-tauri/src/owcli_historico.rs`" if tocados else "nenhum")
     )
+    o_antes = variantes_do_enum(mostrar(fork, base, ARQUIVO_DAS_ORIGENS), ENUM_DAS_ORIGENS)
+    o_alvo = variantes_do_enum(mostrar(fork, alvo, ARQUIVO_DAS_ORIGENS), ENUM_DAS_ORIGENS)
+    no_app = origens_do_app(HISTORICO_DO_APP.read_text(encoding="utf-8") if HISTORICO_DO_APP.is_file() else None)
+    if o_alvo is None:
+        r.append(f"- **`{ENUM_DAS_ORIGENS}` não foi achado** em `{ARQUIVO_DAS_ORIGENS}` no alvo: conferir à mão "
+                 "(e corrigir ARQUIVO_DAS_ORIGENS neste script)")
+    else:
+        novas_o = [o for o in o_alvo if o not in (o_antes or [])]
+        saidas_o = [o for o in (o_antes or []) if o not in o_alvo]
+        r.append(f"- `{ENUM_DAS_ORIGENS}` (as origens que a varredura do excluir pede): "
+                 + ", ".join(f"`{o}`" for o in o_alvo))
+        if novas_o or saidas_o:
+            r.append("  - mudou: " + ", ".join([f"+`{o}`" for o in novas_o] + [f"−`{o}`" for o in saidas_o]))
+        if no_app is None:
+            r.append("  - **`TODAS_AS_ORIGENS` não foi achada** em `src-tauri/src/owcli_historico.rs`")
+        elif set(no_app) != set(o_alvo):
+            r.append("  - **o `TODAS_AS_ORIGENS` do app difere do alvo** (faltam: "
+                     + (", ".join(f"`{o}`" for o in o_alvo if o not in no_app) or "nenhuma")
+                     + "; sobram: "
+                     + (", ".join(f"`{o}`" for o in no_app if o not in o_alvo) or "nenhuma")
+                     + ") — atualizar o app junto com o pin")
+        else:
+            r.append("  - o `TODAS_AS_ORIGENS` do app bate com o alvo")
 
     r += [""] + bloco_de_marcadores(marcadores, f'Marcadores "{MARCADOR}" em HEAD')
     r += ["", "Depois do merge: `python scripts/owcli-upstream.py marcadores` tem de dar o mesmo total."]
