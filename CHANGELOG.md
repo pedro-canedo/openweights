@@ -24,6 +24,10 @@ published releases and the version commits, and are kept as history.
 - History shows up to 200 conversations (it was 50) and is also reread when a new agent session starts.
 - The configuration backup carries OwCLI projects (name and path).
 
+**GPU power**
+
+- **Disable P2 for CUDA (VRAM at stock clock)**, on the GPU power card (Local server › Performance), off by default. While CUDA runs, the NVIDIA driver keeps memory below its stock clock (on an RTX 3090, 9501 MHz instead of 9751), and generating tokens is bound by that bandwidth: the difference is worth about 2–3% tokens per second. The option writes an application profile to the driver, `OpenWeights (llama.cpp)`, with "CUDA - Force P2 State" off for `llama-server.exe` and `llama-bench.exe`; unchecking deletes the profile. It takes effect the next time the server starts, and the card offers **Restart now**. It may ask for administrator. If a driver update resets the profile, the card tells you and offers to apply it again. Windows only.
+
 ## [0.27.2] — 2026-09-29
 
 - **The OwCLI agent recovers when the model is cut off in the middle of a tool call.** On a big task (a whole file written at once), generation could stop in the middle of a call's arguments. The engine hands that call back as if it were complete, the agent keeps it in its history and, from then on, every request got HTTP 500 (`Failed to parse tool call arguments as JSON`): the screen sat on "We're currently experiencing high demand" and even "continue" did nothing. Now the app replaces the cut-off call, in the history, with a notice that keeps the start of what the model wrote; the model sees the call did not run and redoes it in smaller pieces. Reproduced with the real llama-server.

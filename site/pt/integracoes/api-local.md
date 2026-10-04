@@ -127,6 +127,41 @@ Duas coisas que o card diz em vez de esconder: aplicar exige administrador, e o
 limite **não sobrevive a reiniciar o computador** — é assim que a NVIDIA fez,
 está documentado no NVML, e nenhum aplicativo contorna.
 
+### VRAM no clock de fábrica (P2)
+
+Com CUDA rodando, o driver NVIDIA põe a placa no estado **P2**, e em P2 a
+memória fica abaixo do clock de fábrica — numa RTX 3090 com o driver 617.14,
+9501 MHz em vez de 9751. Como gerar tokens é limitado pela banda, isso vale uns
+2–3% de tokens por segundo; o histórico de desempenho mostra o antes e o depois.
+
+A opção **Desativar P2 em CUDA (VRAM no clock de fábrica)**, no mesmo card e
+desligada por padrão, grava no driver um perfil de aplicativo chamado
+`OpenWeights (llama.cpp)` com o setting "CUDA - Force P2 State" em Off para
+`llama-server.exe` e `llama-bench.exe` — o mesmo ajuste que a NVIDIA traz pronto
+nos perfis do Discord e do OBS. O interruptor mostra o que o driver diz, não o
+que foi clicado. O que muda em relação ao limite de energia:
+
+- **Persiste.** O perfil sobrevive a reiniciar o computador, e desmarcar a opção
+  apaga o perfil. Se o `llama-server.exe` já estava num perfil seu (criado no
+  NVIDIA Profile Inspector, por exemplo), o app grava o ajuste lá, só ele, e o
+  tira de lá ao desmarcar.
+- **Vale a partir do próximo início do servidor.** O driver lê o perfil quando o
+  processo carrega o CUDA. O card oferece **Reiniciar agora**; nunca reinicia
+  sozinho.
+- **Vale para qualquer** `llama-server.exe` e `llama-bench.exe` da máquina, e
+  para mais nada. O perfil base (global) do driver não é tocado.
+- **Pode pedir administrador.** O app tenta sem; se o driver recusar, roda a si
+  mesmo elevado (`openweights.exe --ow-drs-p2 off`) e o Windows pede confirmação.
+- **Uma atualização do driver pode zerar o perfil.** O app lembra que você ligou
+  a opção e avisa ("o driver perdeu a configuração"), com um botão para
+  reaplicar. O backup da configuração não leva essa opção: importar um arquivo
+  nunca pede administrador.
+- **A memória esquenta um pouco mais.** Nas placas com GDDR6X, acompanhe a
+  temperatura de junção da memória num monitor como o HWiNFO; o driver não a
+  informa nas GeForce.
+
+Só no Windows: o perfil de aplicativo é da NVAPI. No Linux a opção não aparece.
+
 ## Histórico de desempenho
 
 Cada medição fica guardada por máquina, modelo e build do motor, com a variação

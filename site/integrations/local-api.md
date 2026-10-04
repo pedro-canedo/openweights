@@ -127,6 +127,44 @@ Two things the card states rather than hides: applying needs administrator
 rights, and the limit **does not survive a reboot** — that is NVIDIA's design,
 documented in NVML, and no application works around it.
 
+### VRAM at stock clock (P2)
+
+While CUDA runs, the NVIDIA driver puts the card in the **P2** state, and in P2
+the memory sits below its stock clock — on an RTX 3090 with driver 617.14,
+9501 MHz instead of 9751. Since generating tokens is bound by bandwidth, that is
+worth about 2–3% tokens per second; the performance history shows before and
+after.
+
+The **Disable P2 for CUDA (VRAM at stock clock)** option, on the same card and
+off by default, writes an application profile named `OpenWeights (llama.cpp)` to
+the driver, with the "CUDA - Force P2 State" setting Off for `llama-server.exe`
+and `llama-bench.exe` — the same tweak NVIDIA ships in the Discord and OBS
+profiles. The switch shows what the driver says, not what was clicked. What is
+different from the power limit:
+
+- **It persists.** The profile survives a reboot, and unchecking the option
+  deletes the profile. If `llama-server.exe` was already in a profile of yours
+  (made in NVIDIA Profile Inspector, say), the app writes the setting there,
+  only that one, and takes it out again when you uncheck.
+- **It takes effect the next time the server starts.** The driver reads the
+  profile when the process loads CUDA. The card offers **Restart now**; it never
+  restarts on its own.
+- **It applies to any** `llama-server.exe` and `llama-bench.exe` on the machine,
+  and to nothing else. The driver's base (global) profile is not touched.
+- **It may ask for administrator.** The app tries without; if the driver refuses,
+  it runs itself elevated (`openweights.exe --ow-drs-p2 off`) and Windows asks
+  for confirmation.
+- **A driver update can reset the profile.** The app remembers you turned the
+  option on and tells you ("the driver lost the setting"), with a button to apply
+  it again. The configuration backup does not carry this option: importing a file
+  never asks for administrator.
+- **Memory runs a little warmer.** On GDDR6X cards, watch the memory junction
+  temperature in a monitor such as HWiNFO; the driver does not report it on
+  GeForce cards.
+
+Windows only: the application profile belongs to NVAPI. On Linux the option does
+not show.
+
 ## Performance history
 
 Every measurement is kept per machine, model and engine build, with the change
