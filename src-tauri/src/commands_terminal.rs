@@ -213,7 +213,9 @@ pub fn pasta_do_agente(raiz: &Path, pasta: Option<String>, retomar: bool) -> Cmd
     let Some(p) = pasta.filter(|p| !p.trim().is_empty()).map(PathBuf::from) else {
         return criar_pasta_avulsa(raiz);
     };
-    if p.is_dir() {
+    // Só caminho completo: um `/home/ana/x` vindo do Linux, no Windows,
+    // seria lido a partir do disco atual (`C:\home\ana\x`).
+    if p.is_absolute() && p.is_dir() {
         return Ok(p);
     }
     if !retomar {
@@ -269,6 +271,73 @@ fn criar_pasta_avulsa(raiz: &Path) -> CmdResult<PathBuf> {
     }
     Err("não foi possível criar a pasta da conversa".to_string())
 }
+
+/// Apaga `pasta` se for avulsa, estiver vazia e nenhuma aba viva do agente
+/// estiver nela. `remove_dir` só apaga pasta vazia, então o que tiver
+/// qualquer coisa dentro fica. Uma conversa que rodou nela e não escreveu
+/// nada também a perde, e tudo bem: ao continuar, o app recria a avulsa.
+pub fn apagar_avulsa_vazia(raiz: &Path, pasta: &Path, em_uso: &[PathBuf]) -> bool {
+    let canonica = |p: &Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    eh_pasta_avulsa(raiz, pasta)
+        && !em_uso
+            .iter()
+            .any(|u| mesma_pasta(&canonica(u), &canonica(pasta)))
+        && std::fs::remove_dir(pasta).is_ok()
+}
+
+/// As pastas das abas vivas do agente.
+fn pastas_em_uso(gerente: &lr_pty::Gerente) -> Vec<PathBuf> {
+    let vivas: Vec<lr_pty::SessaoId> = gerente
+        .listar()
+        .into_iter()
+        .filter(|r| r.viva && r.tipo == lr_pty::Tipo::OwCli)
+        .map(|r| r.id)
+        .collect();
+    lancamentos()
+        .iter()
+        .filter(|(id, _)| vivas.contains(id))
+        .map(|(_, l)| l.pasta.clone())
+        .collect()
+}
+
+/// As avulsas vazias em `raiz` que nenhuma aba usa, mais velhas que
+/// `idade`: as que sobraram de abas abertas e fechadas sem conversa (a
+/// conversa só é gravada na primeira mensagem), ou de um app que fechou com
+/// elas abertas. A idade poupa a avulsa que uma aba acabou de criar e ainda
+/// não registrou.
+fn varrer_avulsas_vazias(raiz: &Path, em_uso: &[PathBuf], idade: std::time::Duration) -> usize {
+    let Ok(entradas) = std::fs::read_dir(raiz) else {
+        return 0;
+    };
+    entradas
+        .flatten()
+        .filter(|e| {
+            e.metadata()
+                .and_then(|m| m.modified())
+                .ok()
+                .and_then(|t| t.elapsed().ok())
+                .is_some_and(|d| d >= idade)
+        })
+        .filter(|e| apagar_avulsa_vazia(raiz, &e.path(), em_uso))
+        .count()
+}
+
+/// No arranque (e quando a webview recarrega): a faxina das avulsas vazias.
+pub async fn limpar_avulsas_vazias(app: &AppHandle) {
+    let Ok(raiz) = raiz_owcli(app) else {
+        return;
+    };
+    let gerente = app.state::<AppState>().terminais.clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        varrer_avulsas_vazias(&raiz, &pastas_em_uso(&gerente), IDADE_DA_FAXINA)
+    })
+    .await;
+}
+
+/// A avulsa mais nova que isto fica na faxina do arranque.
+const IDADE_DA_FAXINA: std::time::Duration = std::time::Duration::from_secs(60);
+/// O fechar de uma aba não espera o processo; a pasta vazia sai depois.
+const ESPERA_PARA_APAGAR: std::time::Duration = std::time::Duration::from_secs(3);
 
 #[tauri::command]
 pub async fn terminal_abrir_shell(
@@ -343,7 +412,10 @@ pub async fn terminal_abrir_owcli(
     // antiga pode ter sumido: a avulsa é recriada, a outra dá erro — nunca a
     // pasta pessoal, onde o agente poderia escrever em tudo.
     let raiz = raiz_owcli(&app)?;
+    let sem_pasta = pedido.pasta.as_deref().is_none_or(|p| p.trim().is_empty());
     let pasta = pasta_do_agente(&raiz, pedido.pasta, retomar.is_some())?;
+    // A avulsa que acabou de nascer some se a aba não abrir.
+    let criada = sem_pasta.then(|| pasta.clone());
     let aprovacao = match pedido.aprovacao.as_deref() {
         Some(a @ ("untrusted" | "never" | "on-request")) => a.to_string(),
         _ => "on-request".to_string(),
@@ -384,8 +456,17 @@ pub async fn terminal_abrir_owcli(
         })
     })
     .await
-    .map_err(|e| e.to_string())?
-    .map_err(|e| format!("não foi possível abrir o OwCLI: {e}"))?;
+    .map_err(|e| e.to_string())
+    .and_then(|r| r.map_err(|e| format!("não foi possível abrir o OwCLI: {e}")));
+    let id = match id {
+        Ok(id) => id,
+        Err(e) => {
+            if let Some(p) = criada {
+                let _ = std::fs::remove_dir(p);
+            }
+            return Err(e);
+        }
+    };
     lancamentos().insert(id, lancamento);
     Ok(id)
 }
@@ -443,6 +524,12 @@ pub fn conversa_aberta(
 /// - a aba está na mesma pasta avulsa (cada avulsa é de uma sessão só);
 /// - a aba está na mesma pasta e começou antes de a conversa nascer — é a
 ///   conversa nova dela, ou uma que ela abriu com `/new`.
+///
+/// Uma conversa mais velha que a aba passou a escrever pelo `/resume` da TUI
+/// escapa daqui (o app não vê a troca). Quem a protege é a trava de escrita
+/// do próprio OwCLI: o `thread/archive` e o `thread/delete` recusam a
+/// conversa com escritor vivo ("already has an active writer"), antes de
+/// mexer em qualquer arquivo, e o app traduz isso para `owcli-aba-aberta`.
 fn alguma_aba_escreve(
     abas: &[(u64, &Lancamento)],
     raiz: &Path,
@@ -551,9 +638,26 @@ pub async fn terminal_confirmar(
     Ok(())
 }
 
+/// Fecha a aba. A do agente leva a pasta avulsa dela se ficou vazia (aberta
+/// e fechada sem nada escrito), depois de o processo ter tempo de sair.
 #[tauri::command]
-pub async fn terminal_fechar(state: State<'_, AppState>, id: lr_pty::SessaoId) -> CmdResult<()> {
+pub async fn terminal_fechar(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: lr_pty::SessaoId,
+) -> CmdResult<()> {
+    let pasta = lancamentos().get(&id).map(|l| l.pasta.clone());
     state.terminais.fechar(id);
+    if let (Some(pasta), Ok(raiz)) = (pasta, raiz_owcli(&app)) {
+        let gerente = state.terminais.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(ESPERA_PARA_APAGAR).await;
+            let _ = tauri::async_runtime::spawn_blocking(move || {
+                apagar_avulsa_vazia(&raiz, &pasta, &pastas_em_uso(&gerente))
+            })
+            .await;
+        });
+    }
     Ok(())
 }
 
@@ -844,6 +948,55 @@ mod testes_da_pasta {
         let p = pasta_do_agente(&raiz, Some(t.0.to_string_lossy().into()), false).unwrap();
         assert_eq!(p, t.0);
         assert!(!raiz.exists(), "não cria a raiz à toa");
+        // Caminho que não é completo (o de outro sistema, vindo do backup)
+        // nunca vira pasta do agente.
+        let relativa = if cfg!(windows) {
+            "/home/ana"
+        } else {
+            r"C:\Users\ana"
+        };
+        assert!(pasta_do_agente(&raiz, Some(relativa.into()), false).is_err());
+    }
+
+    #[test]
+    fn a_faxina_leva_so_a_avulsa_vazia_sem_aba() {
+        let t = Temp::nova("faxina");
+        let raiz = t.0.join("OwCLI");
+        let vazia = raiz.join("20250103-120000-0001");
+        let cheia = raiz.join("20250103-120000-0002");
+        let em_uso = raiz.join("20250103-120000-0003");
+        let com_subpasta = raiz.join("20250103-120000-0004");
+        let projetos = raiz.join("projetos");
+        for p in [
+            &vazia,
+            &cheia,
+            &em_uso,
+            &com_subpasta.join("src"),
+            &projetos,
+        ] {
+            std::fs::create_dir_all(p).unwrap();
+        }
+        std::fs::write(cheia.join("notas.md"), b"oi").unwrap();
+        let usadas = [em_uso.clone()];
+
+        // Nova demais: fica toda.
+        let hora = std::time::Duration::from_secs(3600);
+        assert_eq!(varrer_avulsas_vazias(&raiz, &usadas, hora), 0);
+        assert!(vazia.is_dir());
+
+        assert_eq!(
+            varrer_avulsas_vazias(&raiz, &usadas, std::time::Duration::ZERO),
+            1
+        );
+        assert!(!vazia.exists());
+        for fica in [&cheia, &em_uso, &com_subpasta, &projetos] {
+            assert!(fica.is_dir(), "{}", fica.display());
+        }
+        // Fora da raiz, nunca.
+        let fora = t.0.join("20250103-120000-0005");
+        std::fs::create_dir_all(&fora).unwrap();
+        assert!(!apagar_avulsa_vazia(&raiz, &fora, &[]));
+        assert!(fora.is_dir());
     }
 
     #[test]

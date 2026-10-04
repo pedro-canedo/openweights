@@ -447,9 +447,11 @@ test("excluir uma conversa, desfazer, e excluir de novo perguntando da pasta", a
   await nova.getByRole("button", { name: /^Continuar a conversa/ }).focus();
   await page.keyboard.press("Delete");
   await expect(nova).toHaveCount(0);
+  // O foco não cai no vazio: vai para a conversa vizinha.
+  await expect(conversas.locator("[data-conversa]:focus")).toHaveCount(1);
   const aviso = page.locator("[aria-live] > div").filter({ hasText: "excluída." });
   await aviso.getByRole("button", { name: "Fechar" }).click();
-  const pergunta = page.getByRole("dialog", { name: "Apagar também a pasta?" });
+  const pergunta = page.getByRole("dialog", { name: /^Apagar também a pasta de “/ });
   await expect(pergunta).toContainText("12 arquivos");
   await expect(pergunta).toContainText("(3 MB)");
   // No que apaga, o foco nasce no "Manter pasta".
@@ -516,6 +518,51 @@ test("continuar uma conversa cuja pasta sumiu explica e oferece excluir", async 
   await expect(page.getByRole("button", { name: "Desfazer" })).toBeVisible();
 });
 
+test("o Desfazer que falha avisa, não apaga, e Tentar de novo a traz de volta", async ({ page }) => {
+  const conversas = page.getByRole("region", { name: "Conversas" });
+  const item = conversas.getByRole("listitem").filter({ hasText: "Migração do banco" });
+  await expect(item).toHaveCount(1);
+  await page.evaluate(() => {
+    (globalThis as { __owcliFalhaAoDesfazer?: boolean }).__owcliFalhaAoDesfazer = true;
+  });
+  await item.getByRole("button", { name: /^Ações da conversa/ }).click();
+  await page.getByRole("menuitem", { name: "Excluir" }).click();
+  await expect(item).toHaveCount(0);
+  await page.getByRole("button", { name: "Desfazer" }).click();
+  const aviso = page.locator("[aria-live] > div").filter({ hasText: "não voltou para a lista" });
+  await expect(aviso).toContainText("mas não será apagada");
+
+  await page.evaluate(() => {
+    (globalThis as { __owcliFalhaAoDesfazer?: boolean }).__owcliFalhaAoDesfazer = false;
+  });
+  await aviso.getByRole("button", { name: "Tentar de novo" }).click();
+  await expect(item).toHaveCount(1);
+});
+
+test("o projeto cuja pasta sumiu com o diálogo aberto não vira conversa avulsa", async ({ page }) => {
+  const projetos = page.getByRole("region", { name: "Projetos" });
+  await projetos.getByRole("button", { name: "Novo projeto" }).click();
+  const novo = page.getByRole("dialog", { name: "Novo projeto" });
+  await novo.getByLabel("Nome do projeto").fill("Notas");
+  await novo.getByLabel("Nome do projeto").press("Enter");
+  await expect(novo).toBeHidden();
+
+  // A pasta some sem a tela reler os projetos: o "+" ainda está ativo, e o
+  // diálogo, que relê ao abrir, descobre.
+  await page.evaluate(() => {
+    (globalThis as { __owcliPastasSumidas?: string[] }).__owcliPastasSumidas = [
+      "/home/voce/OwCLI/projetos/notas",
+    ];
+  });
+  await projetos.getByRole("button", { name: "Novo agente em Notas" }).click();
+  const agente = page.getByRole("dialog", { name: "Abrir o agente OwCLI" });
+  await expect(agente).toContainText("A pasta /home/voce/OwCLI/projetos/notas não existe mais.");
+  await expect(agente.getByRole("button", { name: "Abrir", exact: true })).toBeDisabled();
+  // Escolher "nenhum" é o jeito de abrir avulsa, de propósito.
+  await agente.getByLabel("Projeto").selectOption({ index: 0 });
+  await expect(agente.getByRole("button", { name: "Abrir", exact: true })).toBeEnabled();
+});
+
 // ------------------------------------------- o Desfazer que expira ---
 //
 // O aviso conta 8 s pelo relógio da página. Com o relógio do Playwright, o
@@ -578,7 +625,7 @@ test("o Desfazer expira com a pasta cheia: pergunta, e Manter pasta a guarda", a
   const item = conversas.getByRole("listitem").filter({ hasText: "escreva os testes do parser" });
   await excluirEDeixarExpirar(page, item);
 
-  const pergunta = page.getByRole("dialog", { name: "Apagar também a pasta?" });
+  const pergunta = page.getByRole("dialog", { name: /^Apagar também a pasta de “/ });
   await expect(pergunta).toContainText(pasta!);
   await expect(pergunta).toContainText("12 arquivos");
   await pergunta.getByRole("button", { name: "Manter pasta" }).click();

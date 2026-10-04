@@ -304,6 +304,13 @@ pub fn erro_de_inexistente(erro: &str) -> bool {
     erro.contains("rollout found for thread id") || erro.contains("thread not loaded")
 }
 
+/// O erro do `app-server` para uma conversa que outro processo está
+/// escrevendo (a trava de escrita do OwCLI): uma aba que a retomou pelo
+/// `/resume`, ou o `owcli` do terminal do sistema.
+pub fn erro_de_aba_aberta(erro: &str) -> bool {
+    erro.contains("already has an active writer")
+}
+
 /// Onde e quando uma conversa nasceu.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Origem {
@@ -373,29 +380,87 @@ pub async fn excluir(
     casa: &Path,
     id: &str,
 ) -> Result<Option<Vec<String>>, String> {
+    excluir_e_varrer(programa, &["app-server"], casa, id).await
+}
+
+/// O `thread/delete` tem o prazo de uma consulta, e o erro dele sobe. A
+/// varredura vem depois, com prazo próprio: o que der errado nela (erro ou
+/// tempo) não desfaz o delete que já aconteceu — vira `None`, e a pasta fica.
+async fn excluir_e_varrer(
+    programa: &Path,
+    args: &[&str],
+    casa: &Path,
+    id: &str,
+) -> Result<Option<Vec<String>>, String> {
+    let mut s = tokio::time::timeout(PRAZO, async {
+        let mut s = Sessao::abrir(programa, args, casa).await?;
+        s.pedir("thread/delete", json!({ "threadId": id })).await?;
+        Ok::<_, String>(s)
+    })
+    .await
+    .map_err(|_| "o OwCLI não respondeu a tempo".to_string())??;
+    let pastas = match tokio::time::timeout(PRAZO * 3, pastas_de_todas(&mut s)).await {
+        Ok(Ok(p)) => p,
+        Ok(Err(e)) => {
+            log::warn!("OwCLI: {id} foi excluída, mas a varredura das pastas falhou: {e}");
+            None
+        }
+        Err(_) => {
+            log::warn!("OwCLI: {id} foi excluída, mas a varredura das pastas não terminou a tempo");
+            None
+        }
+    };
+    s.fechar().await;
+    Ok(pastas)
+}
+
+/// As pastas de todas as conversas, arquivadas inclusive; `None` se passou
+/// do teto.
+async fn pastas_de_todas(s: &mut Sessao) -> Result<Option<Vec<String>>, String> {
+    let mut pastas = Vec::new();
+    let mut completa = true;
+    for arquivadas in [false, true] {
+        let (cruas, cortou) = paginar(
+            s,
+            arquivadas,
+            true,
+            PAGINAS_DA_VARREDURA * POR_PAGINA,
+            PAGINAS_DA_VARREDURA,
+        )
+        .await?;
+        completa &= !cortou;
+        pastas.extend(
+            cruas
+                .iter()
+                .filter_map(|t| t["cwd"].as_str().map(str::to_string)),
+        );
+    }
+    Ok(completa.then_some(pastas))
+}
+
+/// Os ids das conversas arquivadas, de qualquer fonte e origem. `None`
+/// quando a varredura não coube no teto: aí não se sabe quais estão.
+pub async fn arquivadas(
+    programa: &Path,
+    casa: &Path,
+) -> Result<Option<std::collections::HashSet<String>>, String> {
     tokio::time::timeout(PRAZO * 3, async {
         let mut s = Sessao::abrir(programa, &["app-server"], casa).await?;
-        s.pedir("thread/delete", json!({ "threadId": id })).await?;
-        let mut pastas = Vec::new();
-        let mut completa = true;
-        for arquivadas in [false, true] {
-            let (cruas, cortou) = paginar(
-                &mut s,
-                arquivadas,
-                true,
-                PAGINAS_DA_VARREDURA * POR_PAGINA,
-                PAGINAS_DA_VARREDURA,
-            )
-            .await?;
-            completa &= !cortou;
-            pastas.extend(
-                cruas
-                    .iter()
-                    .filter_map(|t| t["cwd"].as_str().map(str::to_string)),
-            );
-        }
+        let (cruas, cortou) = paginar(
+            &mut s,
+            true,
+            true,
+            PAGINAS_DA_VARREDURA * POR_PAGINA,
+            PAGINAS_DA_VARREDURA,
+        )
+        .await?;
         s.fechar().await;
-        Ok(completa.then_some(pastas))
+        Ok((!cortou).then(|| {
+            cruas
+                .iter()
+                .filter_map(|t| t["id"].as_str().map(str::to_string))
+                .collect()
+        }))
     })
     .await
     .map_err(|_| "o OwCLI não respondeu a tempo".to_string())?
@@ -461,6 +526,38 @@ mod tests {
         ));
         assert!(erro_de_inexistente("OwCLI: thread not loaded: 019a"));
         assert!(!erro_de_inexistente("o OwCLI não respondeu a tempo"));
+        assert!(erro_de_aba_aberta(
+            "OwCLI: thread 019a already has an active writer"
+        ));
+        assert!(!erro_de_aba_aberta(
+            "OwCLI: no rollout found for thread id 019a"
+        ));
+    }
+
+    /// Um app-server de mentira que apaga e depois falha na lista: a
+    /// conversa já foi, então não é erro — só não se sabe das pastas.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_varredura_que_falha_depois_do_delete_nao_vira_erro() {
+        let dir = std::env::temp_dir().join(format!("owcli-del-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = r#"read a; read b; echo '{"id":0,"result":{}}'
+read c; echo '{"id":1,"result":{}}'
+read d; echo '{"id":2,"error":{"message":"a lista falhou"}}'
+read e"#;
+        let r = excluir_e_varrer(Path::new("sh"), &["-c", script], &dir, "x1")
+            .await
+            .unwrap();
+        assert_eq!(r, None);
+
+        let script = r#"read a; read b; echo '{"id":0,"result":{}}'
+read c; echo '{"id":1,"error":{"message":"o delete falhou"}}'
+read d"#;
+        let erro = excluir_e_varrer(Path::new("sh"), &["-c", script], &dir, "x1")
+            .await
+            .unwrap_err();
+        assert!(erro.contains("o delete falhou"), "{erro}");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     /// Um app-server de mentira: responde ao `initialize`, solta uma

@@ -1053,9 +1053,9 @@ function backendSimulado(): Backend {
   }
   function nomeDoProjeto(nome: string): string {
     const n = nome.trim();
-    if (!n) throw "owcli-projeto-nome: dê um nome ao projeto.";
+    if (!n) throw "owcli-projeto-nome/vazio: dê um nome ao projeto.";
     if ([...n].length > 80 || /[\r\n]/.test(n)) {
-      throw "owcli-projeto-nome: use um nome de até 80 caracteres, numa linha só.";
+      throw "owcli-projeto-nome/longo: use um nome de até 80 caracteres, numa linha só.";
     }
     return n;
   }
@@ -1193,16 +1193,16 @@ function backendSimulado(): Backend {
       const n = nomeDoProjeto(nome);
       let caminho = pasta?.trim() || null;
       if (caminho) {
-        if (!existe(caminho)) throw `owcli-projeto-pasta: a pasta ${caminho} não existe.`;
+        if (!existe(caminho)) throw `owcli-projeto-pasta/inexistente: a pasta ${caminho} não existe.`;
         const chave = chaveDaPasta(caminho);
         if (chave === PESSOAL || PESSOAL.startsWith(`${chave}/`) || chave === "/") {
-          throw "owcli-projeto-pasta: a pasta pessoal (ou uma que a contém) não pode ser a pasta de um projeto.";
+          throw "owcli-projeto-pasta/pessoal: a pasta pessoal (ou uma que a contém) não pode ser a pasta de um projeto.";
         }
         if (chave === RAIZ || (chave.startsWith(`${RAIZ}/`) && !chave.startsWith(`${RAIZ}/projetos/`))) {
-          throw `owcli-projeto-pasta: dentro de ${RAIZ} só as pastas de projetos/ podem ser de projeto; as outras são das conversas avulsas.`;
+          throw `owcli-projeto-pasta/avulsas: dentro de ${RAIZ} só as pastas de projetos/ podem ser de projeto; as outras são das conversas avulsas.`;
         }
         const dono = projetos.find((p) => chaveDaPasta(p.pasta) === chave);
-        if (dono) throw `owcli-projeto-pasta: a pasta ${caminho} já é do projeto "${dono.nome}".`;
+        if (dono) throw `owcli-projeto-pasta/de-outro: a pasta ${caminho} já é do projeto "${dono.nome}".`;
       } else {
         const base = `${RAIZ}/projetos/${slugDoProjeto(n)}`;
         let k = 1;
@@ -1241,8 +1241,13 @@ function backendSimulado(): Backend {
       pendentes.add(id);
     },
     async desarquivar(id) {
+      // Como o backend: sai das pendentes antes de pedir a volta. O teste liga
+      // `__owcliFalhaAoDesfazer` para a volta falhar.
       const c = arquivadas.get(id);
       pendentes.delete(id);
+      if ((globalThis as { __owcliFalhaAoDesfazer?: boolean }).__owcliFalhaAoDesfazer) {
+        throw "o OwCLI não respondeu a tempo";
+      }
       if (!c) return null;
       arquivadas.delete(id);
       const volta = { ...c, arquivada: false };
@@ -1257,9 +1262,10 @@ function backendSimulado(): Backend {
       return excluirJa(id, apagarPasta);
     },
     async resumoDaPasta(caminho) {
+      // Como o backend: só a avulsa é contada.
       const conteudo = existe(caminho) ? pastas.get(caminho) : undefined;
-      if (!conteudo) return { arquivos: 0, bytes: 0, avulsa: false };
-      return { ...conteudo, avulsa: pareceAvulsa(caminho) };
+      if (!conteudo || !pareceAvulsa(caminho)) return { arquivos: 0, bytes: 0, avulsa: false };
+      return { ...conteudo, avulsa: true };
     },
     concluirExclusoesPendentes: async () => [...pendentes].map((id) => excluirJa(id, false)),
     // Os testes do agente ligam estes antes de a página carregar:

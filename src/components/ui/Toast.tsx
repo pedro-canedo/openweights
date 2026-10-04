@@ -43,10 +43,19 @@ const avisar = () => ouvintes.forEach((f) => f());
 
 export function toast(opcoes: ToastOptions): number {
   const id = proximo++;
-  const todos = [...avisos, { ...opcoes, id }];
+  let todos: Aviso[] = [...avisos, { ...opcoes, id }];
+  // Com a fila cheia, sai primeiro o aviso mais antigo SEM ação: um
+  // "Desfazer" despejado por avisos comuns terminaria antes do prazo que
+  // prometeu. Só quando todos têm ação sai o mais antigo deles.
+  const excedente: Aviso[] = [];
+  while (todos.length > MAXIMO) {
+    const semAcao = todos.findIndex((a) => !a.action && a.id !== id);
+    const sai = todos[semAcao >= 0 ? semAcao : 0];
+    excedente.push(sai);
+    todos = todos.filter((a) => a !== sai);
+  }
+  avisos = todos;
   // O que sai pela fila cheia também termina: quem espera o fim não fica pendurado.
-  const excedente = todos.slice(0, Math.max(0, todos.length - MAXIMO));
-  avisos = todos.slice(-MAXIMO);
   excedente.forEach((a) => a.onClose?.("fechado"));
   avisar();
   return id;

@@ -624,6 +624,10 @@ fn conferir_id(id: &str) -> Result<(), String> {
     }
 }
 
+const ERRO_ABA_ABERTA: &str =
+    "owcli-aba-aberta: esta conversa está aberta numa aba; feche a aba antes de excluí-la.";
+const ERRO_INEXISTENTE: &str = "owcli-conversa-inexistente: esta conversa não existe mais.";
+
 /// Recusa mexer numa conversa que uma aba viva pode estar escrevendo.
 fn recusar_se_aberta(
     app: &AppHandle,
@@ -633,12 +637,23 @@ fn recusar_se_aberta(
     let raiz = crate::commands_terminal::raiz_owcli(app)?;
     let state = app.state::<AppState>();
     if crate::commands_terminal::conversa_aberta(&state.terminais, &raiz, id, origem) {
-        return Err(
-            "owcli-aba-aberta: esta conversa está aberta numa aba; feche a aba antes de excluí-la."
-                .to_string(),
-        );
+        return Err(ERRO_ABA_ABERTA.to_string());
     }
     Ok(())
+}
+
+/// O erro do `thread/archive` em palavras da tela. A trava de escrita do
+/// OwCLI barra a conversa que outro processo escreve — a aba que a pegou
+/// pelo `/resume`, que o app não vê —, e a conversa já arquivada não tem o
+/// que arquivar (dois pedidos seguidos).
+fn erro_de_arquivar(e: String) -> String {
+    if crate::owcli_historico::erro_de_aba_aberta(&e) {
+        ERRO_ABA_ABERTA.to_string()
+    } else if crate::owcli_historico::erro_de_inexistente(&e) {
+        ERRO_INEXISTENTE.to_string()
+    } else {
+        e
+    }
 }
 
 /// O primeiro tempo do excluir: tira a conversa da lista e a deixa pendente.
@@ -648,29 +663,44 @@ pub async fn owcli_arquivar(app: AppHandle, id: String) -> Result<(), String> {
     let (exe, casa) = historico(&app)?;
     let origem = crate::owcli_historico::origem(&exe, &casa, &id)
         .await?
-        .ok_or("owcli-conversa-inexistente: esta conversa não existe mais.")?;
+        .ok_or(ERRO_INEXISTENTE)?;
     recusar_se_aberta(&app, &id, &origem)?;
-    crate::owcli_historico::arquivar(&exe, &casa, &id).await?;
+    crate::owcli_historico::arquivar(&exe, &casa, &id)
+        .await
+        .map_err(erro_de_arquivar)?;
     marcar_pendente(&app.state::<AppState>().store, &id, true)
 }
 
 /// O "Desfazer": a conversa volta para a lista (e sai das pendentes).
 /// `None` quando não havia arquivada com esse id (já voltou, ou foi apagada):
 /// a tela recarrega a lista.
+///
+/// Sai das pendentes ANTES de pedir a volta: o Desfazer é a pessoa dizendo
+/// "fica". Se o `app-server` falhar (tempo, arquivo preso), a conversa fica
+/// arquivada — escondida, mas nunca apagada sozinha no próximo arranque.
 #[tauri::command]
 pub async fn owcli_desarquivar(
     app: AppHandle,
     id: String,
 ) -> Result<Option<SessaoPassada>, String> {
-    conferir_id(&id)?;
     let (exe, casa) = historico(&app)?;
-    let sessao = match crate::owcli_historico::desarquivar(&exe, &casa, &id).await {
-        Ok(s) => s,
-        Err(e) if crate::owcli_historico::erro_de_inexistente(&e) => None,
-        Err(e) => return Err(e),
-    };
-    marcar_pendente(&app.state::<AppState>().store, &id, false)?;
-    Ok(sessao)
+    let store = app.state::<AppState>().store.clone();
+    desarquivar_com(&exe, &casa, &store, &id).await
+}
+
+async fn desarquivar_com(
+    exe: &Path,
+    casa: &Path,
+    store: &lr_store::Store,
+    id: &str,
+) -> Result<Option<SessaoPassada>, String> {
+    conferir_id(id)?;
+    marcar_pendente(store, id, false)?;
+    match crate::owcli_historico::desarquivar(exe, casa, id).await {
+        Ok(s) => Ok(s),
+        Err(e) if crate::owcli_historico::erro_de_inexistente(&e) => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// O que `owcli_excluir` fez.
@@ -693,6 +723,58 @@ pub struct ResumoDaPasta {
     pub bytes: u64,
     /// É pasta avulsa do agente (a única que o app apaga).
     pub avulsa: bool,
+}
+
+/// Há um ponto de montagem em `pasta` ou dentro dela? No Linux o
+/// `remove_dir_all` atravessa montagens (bind, sshfs, rclone): apagar a
+/// pasta apagaria o que está montado nela, fora de `~/OwCLI`. No Windows o
+/// volume montado numa pasta é um ponto de reparse, que nem `contar` nem o
+/// `remove_dir_all` seguem.
+#[cfg(target_os = "linux")]
+fn tem_montagem(pasta: &Path) -> bool {
+    let Ok(pasta) = std::fs::canonicalize(pasta) else {
+        return true; // na dúvida, a pasta fica
+    };
+    match std::fs::read_to_string("/proc/self/mountinfo") {
+        Ok(texto) => montagens_de(&texto).iter().any(|m| m.starts_with(&pasta)),
+        Err(_) => true,
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn tem_montagem(_pasta: &Path) -> bool {
+    false
+}
+
+/// Os pontos de montagem de um `/proc/self/mountinfo`: o 5º campo, com os
+/// escapes em octal (`\040` é o espaço) desfeitos.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+fn montagens_de(mountinfo: &str) -> Vec<PathBuf> {
+    mountinfo
+        .lines()
+        .filter_map(|l| l.split(' ').nth(4))
+        .map(|campo| {
+            let b = campo.as_bytes();
+            let mut saida = Vec::with_capacity(b.len());
+            let mut i = 0;
+            while i < b.len() {
+                let octal = b
+                    .get(i + 1..i + 4)
+                    .filter(|o| b[i] == b'\\' && o.iter().all(|c| (b'0'..=b'7').contains(c)));
+                match octal {
+                    Some(o) => {
+                        saida.push((o[0] - b'0') * 64 + (o[1] - b'0') * 8 + (o[2] - b'0'));
+                        i += 4;
+                    }
+                    None => {
+                        saida.push(b[i]);
+                        i += 1;
+                    }
+                }
+            }
+            PathBuf::from(String::from_utf8_lossy(&saida).into_owned())
+        })
+        .collect()
 }
 
 /// Conta os arquivos de `pasta`. Link (ou junção) conta como um arquivo e
@@ -749,6 +831,7 @@ fn destino_da_pasta(
         || em_uso
         || !pasta.is_dir()
         || !crate::commands_terminal::eh_pasta_avulsa(raiz, pasta)
+        || tem_montagem(pasta)
     {
         return DestinoDaPasta::Fica;
     }
@@ -792,6 +875,9 @@ async fn excluir_com(
         Ok(o) => o,
         // Sumiu entre a leitura e o delete: a pasta fica.
         Err(e) if crate::owcli_historico::erro_de_inexistente(&e) => None,
+        Err(e) if crate::owcli_historico::erro_de_aba_aberta(&e) => {
+            return Err(ERRO_ABA_ABERTA.to_string());
+        }
         Err(e) => return Err(e),
     };
     marcar_pendente(lugar.store, id, false)?;
@@ -803,7 +889,7 @@ async fn excluir_com(
         let d = destino_da_pasta(&raiz, &pasta, outras.as_deref(), apagar_pasta);
         if d == DestinoDaPasta::Apaga {
             lr_fetch::remove_dir_all_retrying(&pasta)
-                .map_err(|e| format!("a conversa foi excluída, mas a pasta ficou: {e}"))?;
+                .map_err(|e| format!("owcli-pasta-ficou: {e}"))?;
         }
         Ok::<_, String>(d)
     })
@@ -840,38 +926,89 @@ pub async fn owcli_excluir(
     excluir_ja(&app, &id, apagar_pasta).await
 }
 
-/// Quantos arquivos e bytes há na pasta, para a tela perguntar com números.
-/// Uma pasta que não existe tem zero de tudo.
+/// O resumo de uma pasta. Só a avulsa é contada: é a única que o app apaga,
+/// e percorrer a pasta pessoal (a das conversas de antes da 0.28.0) ou um
+/// repositório com `node_modules` levaria minutos para nada. A mesma ordem
+/// de [`destino_da_pasta`]: primeiro se a pasta pode ir, depois o que há nela.
+fn resumo_da_pasta(raiz: &Path, pasta: &Path) -> ResumoDaPasta {
+    if pasta.as_os_str().is_empty()
+        || !pasta.is_dir()
+        || !crate::commands_terminal::eh_pasta_avulsa(raiz, pasta)
+        || tem_montagem(pasta)
+    {
+        return ResumoDaPasta::default();
+    }
+    let (arquivos, bytes) = contar(pasta);
+    ResumoDaPasta {
+        arquivos,
+        bytes,
+        avulsa: true,
+    }
+}
+
+/// Quantos arquivos e bytes há na pasta avulsa, para a tela perguntar com
+/// números. Qualquer outra pasta (ou uma que não existe) tem zero de tudo.
 #[tauri::command]
 pub async fn owcli_pasta_resumo(app: AppHandle, caminho: String) -> Result<ResumoDaPasta, String> {
     let raiz = crate::commands_terminal::raiz_owcli(&app)?;
     tokio::task::spawn_blocking(move || {
-        let p = PathBuf::from(&caminho);
-        if caminho.trim().is_empty() || !p.is_dir() {
+        if caminho.trim().is_empty() {
             return ResumoDaPasta::default();
         }
-        let (arquivos, bytes) = contar(&p);
-        ResumoDaPasta {
-            arquivos,
-            bytes,
-            avulsa: crate::commands_terminal::eh_pasta_avulsa(&raiz, &p),
-        }
+        resumo_da_pasta(&raiz, Path::new(&caminho))
     })
     .await
     .map_err(|e| e.to_string())
 }
 
+/// Das pendentes, as que se apagam (ainda arquivadas) e as que só saem da
+/// lista: a pessoa a desarquivou (pelo `owcli` do terminal, ou um Desfazer
+/// cuja resposta se perdeu) ou ela já não existe. Sem a lista inteira das
+/// arquivadas, nenhuma se apaga e todas continuam pendentes.
+fn separar_pendentes(
+    lista: Vec<String>,
+    arquivadas: Option<&std::collections::HashSet<String>>,
+) -> (Vec<String>, Vec<String>) {
+    match arquivadas {
+        None => (Vec::new(), Vec::new()),
+        Some(a) => lista.into_iter().partition(|id| a.contains(id)),
+    }
+}
+
 /// No arranque: apaga o que ficou arquivado à espera (o app fechou antes de
-/// o aviso de "Desfazer" sumir). Pastas com arquivos ficam — ninguém foi
-/// perguntado. Devolve o que foi concluído; o que falhou continua pendente.
+/// o aviso de "Desfazer" sumir) — só o que AINDA está arquivado. Pastas com
+/// arquivos ficam — ninguém foi perguntado. Devolve o que foi concluído; o
+/// que falhou continua pendente. Antes, leva as pastas avulsas vazias que
+/// ficaram de abas fechadas sem conversa.
 #[tauri::command]
 pub async fn owcli_concluir_exclusoes_pendentes(app: AppHandle) -> Result<Vec<Exclusao>, String> {
+    crate::commands_terminal::limpar_avulsas_vazias(&app).await;
     let lista = pendentes(&app.state::<AppState>());
-    if lista.is_empty() || historico(&app).is_err() {
+    let Ok((exe, casa)) = historico(&app) else {
+        return Ok(Vec::new());
+    };
+    if lista.is_empty() {
         return Ok(Vec::new());
     }
+    let arquivadas = match crate::owcli_historico::arquivadas(&exe, &casa).await {
+        Ok(a) => a,
+        Err(e) => {
+            log::warn!("OwCLI: as exclusões pendentes ficam para depois: {e}");
+            return Ok(Vec::new());
+        }
+    };
+    if arquivadas.is_none() {
+        log::warn!("OwCLI: arquivadas demais para conferir; as exclusões pendentes ficam");
+    }
+    let (apagar, soltar) = separar_pendentes(lista, arquivadas.as_ref());
+    let store = app.state::<AppState>().store.clone();
+    for id in soltar {
+        if let Err(e) = marcar_pendente(&store, &id, false) {
+            log::warn!("OwCLI: {id} não saiu das pendentes: {e}");
+        }
+    }
     let mut feitas = Vec::new();
-    for id in lista {
+    for id in apagar {
         match excluir_ja(&app, &id, false).await {
             Ok(r) => feitas.push(r),
             Err(e) => log::warn!("OwCLI: a exclusão pendente de {id} não terminou: {e}"),
@@ -1086,6 +1223,75 @@ mod testes_do_excluir {
     }
 
     #[test]
+    fn o_resumo_so_conta_a_pasta_avulsa() {
+        let t = Temp::nova("resumo");
+        let raiz = t.0.join("OwCLI");
+        let avulsa = raiz.join("20250103-120000-aaaa");
+        let projeto = raiz.join("projetos").join("site");
+        let pessoal = t.0.join("pessoal");
+        for p in [&avulsa, &projeto, &pessoal] {
+            std::fs::create_dir_all(p).unwrap();
+        }
+        std::fs::write(avulsa.join("a.txt"), b"123").unwrap();
+        std::fs::write(projeto.join("index.html"), b"<p>oi</p>").unwrap();
+        std::fs::write(pessoal.join("grande.bin"), vec![0u8; 4096]).unwrap();
+        assert_eq!(
+            resumo_da_pasta(&raiz, &avulsa),
+            ResumoDaPasta {
+                arquivos: 1,
+                bytes: 3,
+                avulsa: true
+            }
+        );
+        // As outras nem são percorridas: zero de tudo.
+        for outra in [&projeto, &pessoal, &raiz.join("20250103-120000-bbbb")] {
+            assert_eq!(resumo_da_pasta(&raiz, outra), ResumoDaPasta::default());
+        }
+    }
+
+    /// O Desfazer que falha (aqui, o OwCLI nem sobe) não deixa a conversa
+    /// pendente: o próximo arranque não a apaga.
+    #[tokio::test]
+    async fn o_desfazer_que_falha_ja_tirou_a_conversa_das_pendentes() {
+        let t = Temp::nova("desfazer");
+        let s = lr_store::Store::open_in_memory().unwrap();
+        marcar_pendente(&s, "019a-1", true).unwrap();
+        marcar_pendente(&s, "019a-2", true).unwrap();
+        let exe = t.0.join("nao-existe").join("owcli.exe");
+        assert!(desarquivar_com(&exe, &t.0, &s, "019a-1").await.is_err());
+        let lido = pendentes_de(s.get_setting(SETTING_EXCLUSOES).unwrap().as_deref());
+        assert_eq!(lido, ["019a-2"]);
+    }
+
+    #[test]
+    fn so_a_pendente_ainda_arquivada_se_apaga() {
+        let lista = || vec!["a-1".to_string(), "b-2".to_string(), "c-3".to_string()];
+        let arquivadas: std::collections::HashSet<String> =
+            ["a-1".to_string(), "c-3".to_string(), "z-9".to_string()].into();
+        let (apagar, soltar) = separar_pendentes(lista(), Some(&arquivadas));
+        assert_eq!(apagar, ["a-1", "c-3"]);
+        assert_eq!(soltar, ["b-2"], "desarquivada (ou sumida): só sai da lista");
+        // Sem saber quais estão arquivadas, nada se apaga nem sai.
+        let (apagar, soltar) = separar_pendentes(lista(), None);
+        assert!(apagar.is_empty() && soltar.is_empty());
+    }
+
+    #[test]
+    fn os_pontos_de_montagem_do_mountinfo() {
+        let texto = "22 1 8:2 / / rw,relatime shared:1 - ext4 /dev/sda2 rw\n\
+            36 22 0:45 / /home/ana/OwCLI/20250103-120000-aaaa/drive rw - fuse.rclone gdrive: rw\n\
+            37 22 8:2 /home/ana/Documentos /home/ana/com\\040espa\\303\\247o rw - ext4 /dev/sda2 rw\n";
+        assert_eq!(
+            montagens_de(texto),
+            [
+                PathBuf::from("/"),
+                PathBuf::from("/home/ana/OwCLI/20250103-120000-aaaa/drive"),
+                PathBuf::from("/home/ana/com espaço"),
+            ]
+        );
+    }
+
+    #[test]
     fn contar_nao_segue_link() {
         let t = Temp::nova("contar");
         std::fs::create_dir_all(t.0.join("a").join("b")).unwrap();
@@ -1210,10 +1416,21 @@ mod testes_do_excluir {
             .unwrap_err();
         assert!(crate::owcli_historico::erro_de_inexistente(&erro), "{erro}");
 
-        // A origem vem também da arquivada.
+        // A origem vem também da arquivada, e a lista das arquivadas a traz.
         crate::owcli_historico::arquivar(&exe, &casa, &c1)
             .await
             .unwrap();
+        let arquivadas = crate::owcli_historico::arquivadas(&exe, &casa)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(arquivadas.contains(&c1) && !arquivadas.contains(&c2));
+        // Arquivar de novo: o erro do OwCLI vira o código da tela.
+        let erro = crate::owcli_historico::arquivar(&exe, &casa, &c1)
+            .await
+            .map_err(erro_de_arquivar)
+            .unwrap_err();
+        assert!(erro.starts_with("owcli-conversa-inexistente"), "{erro}");
         let o = crate::owcli_historico::origem(&exe, &casa, &c1)
             .await
             .unwrap()

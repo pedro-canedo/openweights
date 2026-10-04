@@ -121,43 +121,75 @@ function guardarProjetosAbertos(abertos: Record<string, boolean>) {
 // de a tela ainda estar montada. A pergunta usa o `confirmar()` do app, que
 // mora no App e aparece em qualquer tela.
 
-/** Arquiva já, tira da lista e oferece o Desfazer; ao expirar, apaga de vez. */
-async function excluirComDesfazer(conversa: SessaoPassada) {
+/** As conversas com o arquivar em curso: um segundo Delete não repete o pedido. */
+const excluindo = new Set<string>();
+
+/**
+ * Arquiva já, tira da lista e oferece o Desfazer; ao expirar, apaga de vez.
+ * `true` se a conversa saiu da lista.
+ */
+async function excluirComDesfazer(conversa: SessaoPassada): Promise<boolean> {
+  if (excluindo.has(conversa.id)) return false;
+  excluindo.add(conversa.id);
   try {
     await arquivarConversa(conversa.id);
   } catch (err) {
     toast({ message: motivoDoOwcli(err), tone: "bad" });
     if (codigoDoErro(err) === "owcli-conversa-inexistente") void carregarHistorico();
-    return;
+    return false;
+  } finally {
+    excluindo.delete(conversa.id);
   }
   toast({
     message: i18n.t("owcli.deleted", { title: conversa.titulo }),
     duration: DESFAZER_MS,
-    action: {
-      label: i18n.t("owcli.undo"),
-      run: () => {
-        desfazerExclusao(conversa.id).catch((err) =>
-          toast({ message: motivoDoOwcli(err), tone: "bad" }),
-        );
-      },
-    },
+    action: { label: i18n.t("owcli.undo"), run: () => void desfazer(conversa) },
     // Fechar no "x" também confirma: é o que o "apagar com Desfazer" do Chat faz.
     onClose: (motivo) => {
       if (motivo !== "acao") void concluirExclusao(conversa);
     },
   });
+  return true;
+}
+
+/**
+ * O Desfazer. O backend tira a conversa das pendentes antes de pedir a
+ * volta, então uma falha aqui nunca vira exclusão: a conversa fica fora da
+ * lista (arquivada), e o aviso fica até a pessoa tentar de novo ou fechar.
+ */
+async function desfazer(conversa: SessaoPassada) {
+  try {
+    await desfazerExclusao(conversa.id);
+  } catch (err) {
+    // A volta pode ter acontecido e só a resposta se perdido: a lista do
+    // backend é a que vale.
+    void carregarHistorico();
+    toast({
+      message: i18n.t("owcli.undoFailed", { title: conversa.titulo, error: motivoDoOwcli(err) }),
+      tone: "bad",
+      duration: 0,
+      action: { label: i18n.t("owcli.tryAgain"), run: () => void desfazer(conversa) },
+    });
+  }
 }
 
 /**
  * Apaga de vez. A pasta avulsa vazia vai sem perguntar; com arquivos, a
- * pessoa decide, vendo quantos são. Fechar a pergunta mantém a pasta.
+ * pessoa decide, vendo quantos são. Fechar a pergunta mantém a pasta. Só se
+ * conta a pasta que pode ser avulsa: a de projeto, ou a pasta pessoal das
+ * conversas antigas, não é apagada de jeito nenhum (quem decide é o backend).
  */
 async function concluirExclusao(conversa: SessaoPassada) {
   let apagarPasta = false;
-  const resumo = conversa.pasta ? await resumoDaPasta(conversa.pasta).catch(() => null) : null;
+  const resumo =
+    conversa.pasta && pareceAvulsa(conversa.pasta)
+      ? await resumoDaPasta(conversa.pasta).catch(() => null)
+      : null;
   if (resumo?.avulsa && resumo.arquivos > 0) {
+    // As perguntas fazem fila (`confirmar`): duas exclusões que expiram
+    // juntas perguntam uma de cada vez, cada uma com o nome da sua conversa.
     apagarPasta = await confirmar({
-      title: i18n.t("owcli.deleteFolderTitle"),
+      title: i18n.t("owcli.deleteFolderTitle", { title: conversa.titulo }),
       message: i18n.t("owcli.deleteFolderBody", {
         folder: conversa.pasta,
         files: i18n.t("owcli.deleteFolderFiles", { count: resumo.arquivos }),
@@ -171,10 +203,33 @@ async function concluirExclusao(conversa: SessaoPassada) {
   try {
     await excluirConversa(conversa.id, apagarPasta);
   } catch (err) {
-    // A conversa fica arquivada e pendente: o próximo arranque tenta de novo.
+    // Se o delete falhou, a conversa fica arquivada e pendente: o próximo
+    // arranque tenta de novo. Se foi a pasta que ficou (`owcli-pasta-ficou`),
+    // a conversa já se foi e o aviso diz isso.
     toast({ message: motivoDoOwcli(err), tone: "bad", duration: 0 });
     void carregarHistorico();
   }
+}
+
+/**
+ * Exclui pelo item da lista e, se o foco estava nele (Delete, ou o menu
+ * aberto pelo teclado), leva o foco à conversa vizinha — a de baixo, senão a
+ * de cima, senão o "+" das sessões —, em vez de deixá-lo cair no `body`.
+ */
+async function excluirPelaLista(conversa: SessaoPassada) {
+  const itens = [...document.querySelectorAll<HTMLElement>("[data-conversa]")];
+  const i = itens.findIndex((b) => b.dataset.conversa === conversa.id);
+  const vizinho = i < 0 ? undefined : (itens[i + 1] ?? itens[i - 1])?.dataset.conversa;
+  if (!(await excluirComDesfazer(conversa))) return;
+  requestAnimationFrame(() => {
+    const ativo = document.activeElement;
+    if (ativo && ativo !== document.body && ativo.isConnected) return;
+    const alvo =
+      (vizinho &&
+        document.querySelector<HTMLElement>(`[data-conversa="${CSS.escape(vizinho)}"]`)) ||
+      document.querySelector<HTMLElement>("[data-owcli-nova]");
+    alvo?.focus();
+  });
 }
 
 // ------------------------------------------------- menu de um item ---
@@ -344,7 +399,7 @@ export default function OwCLI() {
       mostrarPasta={mostrarPasta}
       aoContinuar={() => void continuar(c)}
       aoRenomear={() => setRenomeando(c)}
-      aoExcluir={() => void excluirComDesfazer(c)}
+      aoExcluir={() => void excluirPelaLista(c)}
     />
   );
 
@@ -407,7 +462,12 @@ export default function OwCLI() {
           {/* Sempre as duas saídas: o agente (que se instala na primeira vez)
               ou um terminal comum. */}
           <span className="relative">
-            <IconButton icon="plus" label={t("owcli.newSession")} {...nova.triggerProps} />
+            <IconButton
+              icon="plus"
+              label={t("owcli.newSession")}
+              data-owcli-nova=""
+              {...nova.triggerProps}
+            />
             <Menu
               {...nova.popoverProps}
               label={t("owcli.newSession")}
@@ -766,7 +826,11 @@ function NovaSessaoOwcli({
   const [aprovacao, setAprovacao] = useState<OpcoesOwcli["aprovacao"]>("on-request");
   const [sandbox, setSandbox] = useState<OpcoesOwcli["sandbox"]>("workspace-write");
   const dica = useId();
-  const escolhido = projetos.find((p) => p.id === projeto && p.pastaExiste) ?? null;
+  const selecionado = projetos.find((p) => p.id === projeto) ?? null;
+  const escolhido = selecionado?.pastaExiste ? selecionado : null;
+  // O projeto escolhido cuja pasta sumiu (relida com o diálogo aberto, ou
+  // depois que a tela montou): abrir não vira conversa avulsa em silêncio.
+  const sumiu = selecionado != null && !selecionado.pastaExiste;
 
   async function carregar() {
     try {
@@ -812,9 +876,9 @@ function NovaSessaoOwcli({
               variant="primary"
               icon="sparkles"
               data-autofocus=""
-              disabled={!modelo}
+              disabled={!modelo || sumiu}
               onClick={() => {
-                if (!modelo) return;
+                if (!modelo || sumiu) return;
                 lembrarModelo(modelo);
                 aoAbrir({ pasta: escolhido?.pasta ?? null, aprovacao, sandbox, modelo });
               }}
@@ -878,12 +942,14 @@ function NovaSessaoOwcli({
             </label>
             <p
               id={dica}
-              className="truncate text-[11px] text-dim"
-              title={escolhido?.pasta ?? undefined}
+              className={`text-[11px] ${sumiu ? "text-warn" : "truncate text-dim"}`}
+              title={selecionado?.pasta ?? undefined}
             >
-              {escolhido
-                ? t("owcli.projectFolderHint", { folder: escolhido.pasta })
-                : t("owcli.projectNoneHint")}
+              {sumiu
+                ? t("owcli.projectMissing", { folder: selecionado.pasta })
+                : escolhido
+                  ? t("owcli.projectFolderHint", { folder: escolhido.pasta })
+                  : t("owcli.projectNoneHint")}
             </p>
           </div>
           <label className="grid gap-1">
@@ -1278,6 +1344,7 @@ function ItemConversa({
     >
       <button
         type="button"
+        data-conversa={conversa.id}
         onClick={aoContinuar}
         onKeyDown={(ev) => {
           if (ev.key === "Delete") {

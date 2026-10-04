@@ -126,25 +126,45 @@ export interface ConfirmOptions {
 }
 
 interface Pedido extends ConfirmOptions {
+  id: number;
   responder: (sim: boolean) => void;
+  /** Quando entrou na tela no lugar de outra pergunta (0: apareceu sozinha). */
+  trocadaEm: number;
 }
 
-let pedido: Pedido | null = null;
+/** A pergunta na tela é a primeira; as outras esperam a vez. */
+let fila: Pedido[] = [];
+let proximoPedido = 1;
 const ouvintes = new Set<() => void>();
 const avisar = () => ouvintes.forEach((f) => f());
 
-/** Pergunta e espera a resposta. Uma pergunta nova recusa a anterior. */
+/**
+ * Uma pergunta que toma o lugar de outra ignora cliques por este tempo: o
+ * segundo clique de um duplo, ou um clique já a caminho, não pode responder
+ * o que ainda não foi lido.
+ */
+const PAUSA_NA_TROCA_MS = 400;
+
+/**
+ * Pergunta e espera a resposta. As perguntas fazem fila: uma que chega com
+ * outra na tela (o fim de um "Desfazer", por exemplo) espera a vez, e
+ * nenhuma é respondida sem a pessoa responder.
+ */
 export function confirmar(opcoes: ConfirmOptions): Promise<boolean> {
-  pedido?.responder(false);
   return new Promise((resolve) => {
-    pedido = {
+    const pedido: Pedido = {
       ...opcoes,
+      id: proximoPedido++,
+      trocadaEm: 0,
       responder: (sim) => {
-        pedido = null;
+        if (fila[0] !== pedido) return;
+        fila = fila.slice(1);
+        if (fila[0]) fila[0].trocadaEm = Date.now();
         avisar();
         resolve(sim);
       },
     };
+    fila = [...fila, pedido];
     avisar();
   });
 }
@@ -157,10 +177,15 @@ export function ConfirmHost() {
       ouvintes.add(f);
       return () => ouvintes.delete(f);
     },
-    () => pedido,
+    () => fila[0] ?? null,
   );
+  // Uma pergunta por montagem: a seguinte da fila abre como diálogo novo.
+  const responder = (sim: boolean) => {
+    if (atual && Date.now() - atual.trocadaEm >= PAUSA_NA_TROCA_MS) atual.responder(sim);
+  };
   return (
     <Dialog
+      key={atual?.id}
       open={atual !== null}
       onClose={() => atual?.responder(false)}
       title={atual?.title ?? ""}
@@ -172,14 +197,14 @@ export function ConfirmHost() {
             {/* No que apaga, o foco nasce no Cancelar: um Enter distraído
                 não pode ser o que destrói. */}
             <Button
-              onClick={() => atual.responder(false)}
+              onClick={() => responder(false)}
               data-autofocus={atual.tone === "danger" ? "" : undefined}
             >
               {atual.cancelLabel ?? t("common.cancel")}
             </Button>
             <Button
               variant={atual.tone === "danger" ? "danger" : "primary"}
-              onClick={() => atual.responder(true)}
+              onClick={() => responder(true)}
               data-autofocus={atual.tone === "danger" ? undefined : ""}
             >
               {atual.confirmLabel}
@@ -189,4 +214,9 @@ export function ConfirmHost() {
       }
     />
   );
+}
+
+/** Para os testes: as perguntas na fila, a da tela primeiro. */
+export function _perguntas(): readonly Pedido[] {
+  return fila;
 }
