@@ -6,6 +6,7 @@ mod commands;
 mod commands_agenticow;
 mod commands_cluster;
 mod commands_flags;
+mod commands_gpu_p2;
 mod commands_harness;
 mod commands_jev;
 mod commands_owcli;
@@ -38,6 +39,11 @@ mod workspace;
 use tauri::{Emitter, Manager};
 
 fn main() {
+    // `openweights.exe --ow-drs-p2 off|on`: o auxiliar elevado (UAC) que grava
+    // o perfil de aplicativo do driver NVIDIA e sai — nada do app sobe.
+    if let Some(codigo) = commands_gpu_p2::modo_auxiliar() {
+        std::process::exit(codigo);
+    }
     logs::iniciar_logger();
     // SAFETY: primeira coisa do `main`: nenhuma outra thread existe ainda e o
     // GTK (que carrega o fontconfig) só sobe no `Builder` abaixo.
@@ -283,6 +289,8 @@ fn main() {
             commands_tuning::tune_spec_cancel,
             commands_power::gpu_power_status,
             commands_power::gpu_power_set,
+            commands_gpu_p2::gpu_p2_status,
+            commands_gpu_p2::gpu_p2_set,
             commands_tuning::perf_history,
             commands::chats_list,
             commands::chat_create,
