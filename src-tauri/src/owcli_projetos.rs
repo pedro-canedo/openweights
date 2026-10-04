@@ -153,11 +153,21 @@ pub fn slug(nome: &str) -> String {
     s
 }
 
-/// O caminho canônico, sem o `\\?\` que o Windows põe na frente (uma pasta
-/// que não existe não tem forma canônica e fica como veio). Assim as duas
-/// formas se comparam.
+/// O caminho canônico, sem o `\\?\` que o Windows põe na frente. Uma pasta
+/// que não existe não tem forma canônica: canoniza-se o ancestral mais próximo
+/// que existe e acrescenta-se o resto, senão `/home/ana` (que não existe) e
+/// `/home` (link para `/System/Volumes/Data/home` no macOS) deixam de se
+/// comparar. Assim as duas formas se comparam.
 fn canonico(p: &Path) -> PathBuf {
-    let c = std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+    let c = std::fs::canonicalize(p).unwrap_or_else(|_| {
+        p.ancestors()
+            .skip(1)
+            .find_map(|a| {
+                let base = std::fs::canonicalize(a).ok()?;
+                Some(base.join(p.strip_prefix(a).ok()?))
+            })
+            .unwrap_or_else(|| p.to_path_buf())
+    });
     let texto = c.to_string_lossy();
     match texto.strip_prefix(r"\\?\") {
         Some(resto) if !resto.starts_with("UNC\\") => PathBuf::from(resto),
