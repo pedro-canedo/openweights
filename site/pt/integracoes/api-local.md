@@ -143,8 +143,12 @@ que foi clicado. O que muda em relação ao limite de energia:
 
 - **Persiste.** O perfil sobrevive a reiniciar o computador, e desmarcar a opção
   apaga o perfil. Se o `llama-server.exe` já estava num perfil seu (criado no
-  NVIDIA Profile Inspector, por exemplo), o app grava o ajuste lá, só ele, e o
-  tira de lá ao desmarcar.
+  NVIDIA Profile Inspector, por exemplo), o app grava o ajuste lá, só ele, e
+  devolve o que havia ao desmarcar. Isso vale também para uma entrada com
+  caminho (`cuda-13.3/llama-server.exe`): o driver aplica a entrada mais
+  específica, então o app pergunta também pelo caminho completo de cada motor
+  instalado. Se o P2 continua desligado por um perfil que o app não gravou, ou
+  pelo perfil global do driver, desmarcar não mexe nele e o card avisa.
 - **Vale a partir do próximo início do servidor.** O driver lê o perfil quando o
   processo carrega o CUDA. O card oferece **Reiniciar agora**; nunca reinicia
   sozinho.
@@ -154,13 +158,16 @@ que foi clicado. O que muda em relação ao limite de energia:
   mesmo elevado (`openweights.exe --ow-drs-p2 off`) e o Windows pede confirmação.
 - **Uma atualização do driver pode zerar o perfil.** O app lembra que você ligou
   a opção e avisa ("o driver perdeu a configuração"), com um botão para
-  reaplicar. O backup da configuração não leva essa opção: importar um arquivo
+  reaplicar e outro para deixar a opção de lado, que não grava nada quando o
+  driver já não tem nada nosso. O backup da configuração não leva essa opção: importar um arquivo
   nunca pede administrador.
 - **A memória esquenta um pouco mais.** Nas placas com GDDR6X, acompanhe a
   temperatura de junção da memória num monitor como o HWiNFO; o driver não a
   informa nas GeForce.
 
 Só no Windows: o perfil de aplicativo é da NVAPI. No Linux a opção não aparece.
+No Windows ela aparece mesmo quando o driver não informa o limite de energia
+(muitos notebooks): o card traz então só esta opção.
 
 ## Histórico de desempenho
 

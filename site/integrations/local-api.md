@@ -145,7 +145,12 @@ different from the power limit:
 - **It persists.** The profile survives a reboot, and unchecking the option
   deletes the profile. If `llama-server.exe` was already in a profile of yours
   (made in NVIDIA Profile Inspector, say), the app writes the setting there,
-  only that one, and takes it out again when you uncheck.
+  only that one, and puts back what was there when you uncheck. That includes
+  an entry with a path (`cuda-13.3/llama-server.exe`): the driver applies the
+  most specific entry, so the app also asks about the full path of each
+  installed engine. If P2 stays off through a profile the app did not write, or
+  through the driver's global profile, unchecking leaves it alone and the card
+  says so.
 - **It takes effect the next time the server starts.** The driver reads the
   profile when the process loads CUDA. The card offers **Restart now**; it never
   restarts on its own.
@@ -156,14 +161,16 @@ different from the power limit:
   for confirmation.
 - **A driver update can reset the profile.** The app remembers you turned the
   option on and tells you ("the driver lost the setting"), with a button to apply
-  it again. The configuration backup does not carry this option: importing a file
+  it again and another to drop the option, which writes nothing when the driver
+  already has nothing of ours. The configuration backup does not carry this option: importing a file
   never asks for administrator.
 - **Memory runs a little warmer.** On GDDR6X cards, watch the memory junction
   temperature in a monitor such as HWiNFO; the driver does not report it on
   GeForce cards.
 
 Windows only: the application profile belongs to NVAPI. On Linux the option does
-not show.
+not show. On Windows it shows even when the driver does not report the power
+limit (many laptops): the card then carries only this option.
 
 ## Performance history
 
