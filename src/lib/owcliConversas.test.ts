@@ -96,11 +96,23 @@ describe("slugDoProjeto", () => {
     expect(slugDoProjeto("CON")).toBe("projeto-con");
     expect(slugDoProjeto("a".repeat(60))).toHaveLength(40);
   });
+
+  it("tira o acento das mesmas letras que o backend, fora do português também", () => {
+    // Os mesmos casos de `owcli_projetos::tests::o_slug_do_nome`.
+    expect(slugDoProjeto("Šárka Žižek")).toBe("sarka-zizek");
+    expect(slugDoProjeto("İstanbul")).toBe("istanbul");
+    expect(slugDoProjeto("Straße Łódź")).toBe("strasse-lodz");
+    expect(slugDoProjeto("cafe\u0301")).toBe("cafe");
+    expect(slugDoProjeto("日本")).toBe("projeto");
+  });
 });
 
 describe("erros do backend", () => {
   it("lê o código do prefixo", () => {
     expect(codigoDoErro("owcli-aba-aberta: feche a aba")).toBe("owcli-aba-aberta");
+    expect(codigoDoErro("owcli-projeto-pasta/pessoal: a pasta pessoal…")).toBe(
+      "owcli-projeto-pasta",
+    );
     expect(codigoDoErro("conversa inválida")).toBeNull();
     expect(codigoDoErro(null)).toBeNull();
   });
@@ -109,11 +121,47 @@ describe("erros do backend", () => {
     expect(motivoDoOwcli("owcli-aba-aberta: esta conversa está aberta numa aba")).not.toMatch(
       /owcli-/,
     );
+    // Um caso que a tela não conhece vai com a frase do backend.
     expect(motivoDoOwcli("owcli-projeto-pasta: a pasta /x não existe.")).toBe(
       "A pasta /x não existe.",
     );
-    expect(motivoDoOwcli("a conversa foi excluída, mas a pasta ficou: negado")).toContain(
-      "a conversa foi excluída, mas a pasta ficou: negado",
-    );
+    expect(motivoDoOwcli("owcli-projeto-pasta/novo-caso: algo novo.")).toBe("Algo novo.");
+    expect(motivoDoOwcli("algo inesperado")).toContain("algo inesperado");
+  });
+
+  it("traduz os casos conhecidos em vez de repetir o português do backend", async () => {
+    const i18n = (await import("../i18n")).default;
+    await i18n.changeLanguage("en");
+    try {
+      expect(
+        motivoDoOwcli(
+          "owcli-projeto-pasta/pessoal: a pasta pessoal (ou uma que a contém) não pode ser a pasta de um projeto.",
+        ),
+      ).toBe("Your home folder (or one that contains it) cannot be a project folder.");
+      expect(motivoDoOwcli("owcli-projeto-pasta/inexistente: a pasta /x não existe.")).toBe(
+        "This folder does not exist.",
+      );
+      expect(motivoDoOwcli("owcli-projeto-nome/longo: use um nome…")).toMatch(/^Use a name/);
+      expect(motivoDoOwcli("owcli-pasta-sumiu: a pasta /p não existe mais…")).toMatch(
+        /^This conversation's folder no longer exists/,
+      );
+      expect(motivoDoOwcli("owcli-pasta-ficou: acesso negado")).toBe(
+        "The conversation was deleted, but its folder stayed: acesso negado",
+      );
+      for (const caso of [
+        "inexistente",
+        "caminho",
+        "raiz-do-disco",
+        "pessoal",
+        "avulsas",
+        "contem-owcli",
+        "de-outro",
+        "demais",
+      ]) {
+        expect(motivoDoOwcli(`owcli-projeto-pasta/${caso}: frase`)).not.toMatch(/frase|owcli\./);
+      }
+    } finally {
+      await i18n.changeLanguage("pt-BR");
+    }
   });
 });

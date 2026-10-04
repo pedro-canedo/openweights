@@ -272,7 +272,8 @@ fn setting_valido(chave: &str, valor: &str) -> Option<String> {
 }
 
 /// `pasta_aceita` diz se um caminho pode ser pasta de projeto do OwCLI nesta
-/// máquina (as regras de `owcli_projetos::motivo_para_recusar`).
+/// máquina (`owcli_projetos::aceita_no_import`: as regras daqui, e o caminho
+/// do outro sistema entra como pasta ausente).
 pub fn importar(
     store: &Store,
     doc: &Value,
@@ -488,7 +489,11 @@ pub fn config_import(
         serde_json::from_str(&text).map_err(|e| format!("o texto não é um JSON válido: {e}"))?;
     let lugares = crate::owcli_projetos::lugares(&app)?;
     importar(&state.store, &doc, include_secrets, &|p| {
-        crate::owcli_projetos::motivo_para_recusar(&lugares.pessoal, &lugares.raiz, p).is_none()
+        crate::owcli_projetos::aceita_no_import(
+            &lugares.pessoal,
+            &lugares.raiz,
+            &p.to_string_lossy(),
+        )
     })
 }
 

@@ -48,7 +48,10 @@ pub struct ProjetoOwcli {
 
 impl From<lr_store::owcli_projects::OwcliProjectRow> for ProjetoOwcli {
     fn from(p: lr_store::owcli_projects::OwcliProjectRow) -> Self {
-        let pasta_existe = Path::new(&p.path).is_dir();
+        // O caminho de outro sistema (backup do Linux no Windows) não é
+        // completo aqui: conta como pasta que sumiu.
+        let caminho = Path::new(&p.path);
+        let pasta_existe = caminho.is_absolute() && caminho.is_dir();
         Self {
             id: p.id,
             nome: p.name,
@@ -59,15 +62,19 @@ impl From<lr_store::owcli_projects::OwcliProjectRow> for ProjetoOwcli {
     }
 }
 
+// Os erros vão como `owcli-<família>/<motivo>: <frase>`: a tela traduz pelo
+// motivo (`owcliConversas.ts`, `motivoDoOwcli`), e a frase fica para o log e
+// para um motivo que a tela ainda não conheça.
+
 /// O nome que a pessoa deu, conferido.
 pub fn nome_valido(nome: &str) -> Result<String, String> {
     let nome = nome.trim();
     if nome.is_empty() {
-        return Err("owcli-projeto-nome: dê um nome ao projeto.".into());
+        return Err("owcli-projeto-nome/vazio: dê um nome ao projeto.".into());
     }
     if nome.chars().count() > NOME_MAX || nome.chars().any(char::is_control) {
         return Err(format!(
-            "owcli-projeto-nome: use um nome de até {NOME_MAX} caracteres, numa linha só."
+            "owcli-projeto-nome/longo: use um nome de até {NOME_MAX} caracteres, numa linha só."
         ));
     }
     Ok(nome.to_string())
@@ -82,25 +89,55 @@ fn reservado_no_windows(nome: &str) -> bool {
             && n.as_bytes()[3].is_ascii_digit())
 }
 
+/// A letra latina sem o acento (minúscula), ou `None` se não é uma delas.
+/// A MESMA tabela está em `slugDoProjeto` (`owcliConversas.ts`), que mostra
+/// o caminho antes de criar: mudou aqui, muda lá.
+fn sem_acento(c: char) -> Option<&'static str> {
+    Some(match c {
+        'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => "a",
+        'ç' | 'ć' | 'ĉ' | 'ċ' | 'č' => "c",
+        'ď' | 'đ' | 'ð' => "d",
+        'è' | 'é' | 'ê' | 'ë' | 'ē' | 'ĕ' | 'ė' | 'ę' | 'ě' => "e",
+        'ĝ' | 'ğ' | 'ġ' | 'ģ' => "g",
+        'ĥ' | 'ħ' => "h",
+        'ì' | 'í' | 'î' | 'ï' | 'ĩ' | 'ī' | 'ĭ' | 'į' | 'ı' => "i",
+        'ĵ' => "j",
+        'ķ' => "k",
+        'ĺ' | 'ļ' | 'ľ' | 'ŀ' | 'ł' => "l",
+        'ñ' | 'ń' | 'ņ' | 'ň' => "n",
+        'ò' | 'ó' | 'ô' | 'õ' | 'ö' | 'ø' | 'ō' | 'ŏ' | 'ő' => "o",
+        'ŕ' | 'ŗ' | 'ř' => "r",
+        'ś' | 'ŝ' | 'ş' | 'š' => "s",
+        'ţ' | 'ť' | 'ŧ' => "t",
+        'ù' | 'ú' | 'û' | 'ü' | 'ũ' | 'ū' | 'ŭ' | 'ů' | 'ű' | 'ų' => "u",
+        'ŵ' => "w",
+        'ý' | 'ÿ' | 'ŷ' => "y",
+        'ź' | 'ż' | 'ž' => "z",
+        'ß' => "ss",
+        'æ' => "ae",
+        'œ' => "oe",
+        'þ' => "th",
+        _ => return None,
+    })
+}
+
 /// O nome da pasta que nasce do nome do projeto: minúsculas, sem acento, só
-/// letras, números e `-`. "Meu Site (v2)" → `meu-site-v2`.
+/// letras, números e `-`. "Meu Site (v2)" → `meu-site-v2`. Os acentos que
+/// vêm separados da letra (U+0300–U+036F, como no "İ" em minúscula) somem.
 pub fn slug(nome: &str) -> String {
     let mut s = String::new();
     for c in nome.chars().flat_map(char::to_lowercase) {
-        let c = match c {
-            'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' => 'a',
-            'é' | 'è' | 'ê' | 'ë' => 'e',
-            'í' | 'ì' | 'î' | 'ï' => 'i',
-            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
-            'ú' | 'ù' | 'û' | 'ü' => 'u',
-            'ç' => 'c',
-            'ñ' => 'n',
-            c => c,
-        };
-        if c.is_ascii_alphanumeric() {
-            s.push(c);
-        } else if !s.ends_with('-') && !s.is_empty() {
-            s.push('-');
+        if ('\u{300}'..='\u{36f}').contains(&c) {
+            continue;
+        }
+        let mut buf = [0u8; 4];
+        let base = sem_acento(c).unwrap_or_else(|| c.encode_utf8(&mut buf));
+        for c in base.chars() {
+            if c.is_ascii_alphanumeric() {
+                s.push(c);
+            } else if !s.ends_with('-') && !s.is_empty() {
+                s.push('-');
+            }
         }
     }
     let mut s: String = s.chars().take(SLUG_MAX).collect();
@@ -138,22 +175,51 @@ fn contem(pasta: &Path, dentro: &Path) -> bool {
     }
 }
 
+/// Por que uma pasta não pode ser de projeto: o motivo (que a tela traduz)
+/// e a frase.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recusa {
+    pub motivo: &'static str,
+    pub frase: String,
+}
+
+impl Recusa {
+    fn nova(motivo: &'static str, frase: impl Into<String>) -> Self {
+        Recusa {
+            motivo,
+            frase: frase.into(),
+        }
+    }
+
+    /// O erro como os comandos devolvem.
+    fn erro(&self) -> String {
+        format!("owcli-projeto-pasta/{}: {}.", self.motivo, self.frase)
+    }
+}
+
 /// Por que `pasta` não pode ser de um projeto, ou `None` se pode. As regras
 /// estão no topo do módulo. A pasta pode não existir (import de outra
 /// máquina): aí valem as mesmas regras sobre o caminho escrito.
-pub fn motivo_para_recusar(pessoal: &Path, raiz: &Path, pasta: &Path) -> Option<String> {
+pub fn motivo_para_recusar(pessoal: &Path, raiz: &Path, pasta: &Path) -> Option<Recusa> {
     if !pasta.is_absolute() || pasta.components().any(|c| c == Component::ParentDir) {
-        return Some("use o caminho completo da pasta, sem \"..\"".into());
+        return Some(Recusa::nova(
+            "caminho",
+            "use o caminho completo da pasta, sem \"..\"",
+        ));
     }
     let p = canonico(pasta);
     if p.parent().is_none() {
-        return Some("a raiz do disco não pode ser a pasta de um projeto".into());
+        return Some(Recusa::nova(
+            "raiz-do-disco",
+            "a raiz do disco não pode ser a pasta de um projeto",
+        ));
     }
     let pessoal = canonico(pessoal);
     if contem(&p, &pessoal) {
-        return Some(
-            "a pasta pessoal (ou uma que a contém) não pode ser a pasta de um projeto".into(),
-        );
+        return Some(Recusa::nova(
+            "pessoal",
+            "a pasta pessoal (ou uma que a contém) não pode ser a pasta de um projeto",
+        ));
     }
     let raiz = canonico(raiz);
     if contem(&raiz, &p) {
@@ -161,18 +227,52 @@ pub fn motivo_para_recusar(pessoal: &Path, raiz: &Path, pasta: &Path) -> Option<
         if p.parent().is_some_and(|pai| mesma_pasta(pai, &projetos)) {
             return None;
         }
-        return Some(format!(
-            "dentro de {} só as pastas de projetos/ podem ser de projeto; as outras são das conversas avulsas",
-            raiz.display()
+        return Some(Recusa::nova(
+            "avulsas",
+            format!(
+                "dentro de {} só as pastas de projetos/ podem ser de projeto; as outras são das conversas avulsas",
+                raiz.display()
+            ),
         ));
     }
     if contem(&p, &raiz) {
-        return Some(format!(
-            "a pasta contém {}, onde moram as conversas do agente",
-            raiz.display()
+        return Some(Recusa::nova(
+            "contem-owcli",
+            format!(
+                "a pasta contém {}, onde moram as conversas do agente",
+                raiz.display()
+            ),
         ));
     }
     None
+}
+
+/// Um caminho completo no jeito do OUTRO sistema: `/home/…` no Windows,
+/// `C:\…` ou `\\servidor\…` no Linux. Aqui ele não é completo, e as regras
+/// desta máquina não dizem nada sobre ele.
+fn caminho_de_outro_sistema(texto: &str) -> bool {
+    if cfg!(windows) {
+        texto.starts_with('/') && !texto.starts_with("//")
+    } else {
+        let b = texto.as_bytes();
+        texto.starts_with(r"\\")
+            || (b.len() >= 3
+                && b[0].is_ascii_alphabetic()
+                && b[1] == b':'
+                && matches!(b[2], b'\\' | b'/'))
+    }
+}
+
+/// O caminho de um projeto que vem do backup da configuração pode entrar? O
+/// desta máquina passa pelas regras de [`motivo_para_recusar`]; o de outro
+/// sistema (backup do Linux importado no Windows, e o contrário) entra como
+/// está, desde que sem `..`, e aparece como pasta que sumiu — o app nunca
+/// abre o agente nele, porque aqui ele não é um caminho completo.
+pub fn aceita_no_import(pessoal: &Path, raiz: &Path, caminho: &str) -> bool {
+    if caminho_de_outro_sistema(caminho) {
+        return !caminho.split(['/', '\\']).any(|parte| parte == "..");
+    }
+    motivo_para_recusar(pessoal, raiz, Path::new(caminho)).is_none()
 }
 
 /// O projeto que já usa `pasta`, se houver (a mesma pasta escrita de outro
@@ -213,7 +313,7 @@ fn criar_pasta_do_projeto(
             Err(e) => return Err(format!("{}: {e}", candidato.display())),
         }
     }
-    Err("owcli-projeto-pasta: já há projetos demais com esse nome; escolha outro.".into())
+    Err("owcli-projeto-pasta/demais: já há projetos demais com esse nome; escolha outro.".into())
 }
 
 /// Um id de projeto: 16 hex aleatórios.
@@ -253,16 +353,16 @@ pub fn criar(
             let p = PathBuf::from(p);
             if !p.is_dir() {
                 return Err(format!(
-                    "owcli-projeto-pasta: a pasta {} não existe.",
+                    "owcli-projeto-pasta/inexistente: a pasta {} não existe.",
                     p.display()
                 ));
             }
-            if let Some(motivo) = motivo_para_recusar(&lugares.pessoal, &lugares.raiz, &p) {
-                return Err(format!("owcli-projeto-pasta: {motivo}."));
+            if let Some(recusa) = motivo_para_recusar(&lugares.pessoal, &lugares.raiz, &p) {
+                return Err(recusa.erro());
             }
             if let Some(outro) = dono_da_pasta(&projetos, &p) {
                 return Err(format!(
-                    "owcli-projeto-pasta: a pasta {} já é do projeto \"{}\".",
+                    "owcli-projeto-pasta/de-outro: a pasta {} já é do projeto \"{}\".",
                     p.display(),
                     outro.name
                 ));
@@ -398,6 +498,11 @@ mod tests {
         assert_eq!(slug("CON"), "projeto-con");
         assert_eq!(slug("com1"), "projeto-com1");
         assert_eq!(slug("console"), "console");
+        // Fora do português também: a mesma tabela do `slugDoProjeto`.
+        assert_eq!(slug("Šárka Žižek"), "sarka-zizek");
+        assert_eq!(slug("İstanbul"), "istanbul");
+        assert_eq!(slug("Straße Łódź"), "strasse-lodz");
+        assert_eq!(slug("cafe\u{301}"), "cafe", "o acento separado some");
         let longo = slug(&"palavra ".repeat(20));
         assert!(longo.len() <= SLUG_MAX && !longo.ends_with('-'), "{longo}");
     }
@@ -450,7 +555,7 @@ mod tests {
 
         let sumida = m.lugares.pessoal.join("nao-existe");
         let erro = criar(&s, &m.lugares, "X", Some(&sumida.to_string_lossy())).unwrap_err();
-        assert!(erro.starts_with("owcli-projeto-pasta: "), "{erro}");
+        assert!(erro.starts_with("owcli-projeto-pasta/"), "{erro}");
         assert_eq!(s.list_owcli_projects().unwrap().len(), 1);
     }
 
@@ -482,7 +587,7 @@ mod tests {
         ] {
             let erro = criar(&s, &m.lugares, "X", Some(&p.to_string_lossy())).unwrap_err();
             assert!(
-                erro.starts_with("owcli-projeto-pasta: "),
+                erro.starts_with("owcli-projeto-pasta/"),
                 "{}: {erro}",
                 p.display()
             );
@@ -521,6 +626,57 @@ mod tests {
             assert!(motivo_para_recusar(pessoal, &raiz, Path::new(r"C:\")).is_some());
             assert!(motivo_para_recusar(pessoal, &raiz, Path::new(r"c:\users\ANA")).is_some());
         }
+    }
+
+    #[test]
+    fn os_motivos_da_recusa_vao_no_codigo() {
+        let m = Maquina::nova("motivos");
+        let s = lr_store::Store::open_in_memory().unwrap();
+        let erro = |p: &Path| criar(&s, &m.lugares, "X", Some(&p.to_string_lossy())).unwrap_err();
+        assert!(erro(&m.lugares.pessoal).starts_with("owcli-projeto-pasta/pessoal: "));
+        assert!(
+            erro(&m.lugares.pessoal.join("nao-existe"))
+                .starts_with("owcli-projeto-pasta/inexistente: ")
+        );
+        let avulsa = m.lugares.raiz.join("20261004-141613-abcd");
+        std::fs::create_dir_all(&avulsa).unwrap();
+        assert!(erro(&avulsa).starts_with("owcli-projeto-pasta/avulsas: "));
+        assert!(
+            criar(&s, &m.lugares, " ", None)
+                .unwrap_err()
+                .starts_with("owcli-projeto-nome/vazio: ")
+        );
+    }
+
+    /// O backup do Linux importado no Windows (e o contrário): o caminho do
+    /// outro sistema entra, e aparece como pasta que sumiu.
+    #[test]
+    fn o_caminho_de_outro_sistema_entra_no_import() {
+        let m = Maquina::nova("import");
+        let (pessoal, raiz) = (&m.lugares.pessoal, &m.lugares.raiz);
+        let (de_fora, de_fora_torto) = if cfg!(windows) {
+            ("/home/pedro/OwCLI/projetos/site", "/home/pedro/../x")
+        } else {
+            (
+                r"C:\Users\Pedro\OwCLI\projetos\site",
+                r"C:\Users\Pedro\..\x",
+            )
+        };
+        assert!(aceita_no_import(pessoal, raiz, de_fora));
+        assert!(!aceita_no_import(pessoal, raiz, de_fora_torto));
+        // O desta máquina continua passando pelas regras.
+        assert!(!aceita_no_import(pessoal, raiz, &pessoal.to_string_lossy()));
+        assert!(aceita_no_import(
+            pessoal,
+            raiz,
+            &pessoal.join("codigo").to_string_lossy()
+        ));
+        assert!(!aceita_no_import(pessoal, raiz, "relativa"));
+
+        let s = lr_store::Store::open_in_memory().unwrap();
+        assert!(importar_projeto(&s, "Site", de_fora).unwrap());
+        let p = ProjetoOwcli::from(s.list_owcli_projects().unwrap().remove(0));
+        assert!(!p.pasta_existe, "{}", p.pasta);
     }
 
     #[test]
