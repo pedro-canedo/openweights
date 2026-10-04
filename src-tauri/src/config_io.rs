@@ -9,10 +9,17 @@
 //!
 //! Importar mescla: o que o arquivo traz substitui o que existe, o resto fica.
 //! Segredos que o arquivo não traz nunca são apagados.
+//!
+//! Os projetos do OwCLI viajam com nome e caminho (não há segredo neles). Um
+//! caminho que não existe nesta máquina entra assim mesmo, e a tela o mostra
+//! como ausente; um que o app nunca aceitaria como projeto (a pasta pessoal,
+//! a raiz do disco) é ignorado.
+
+use std::path::Path;
 
 use lr_store::Store;
 use serde_json::{Map, Value, json};
-use tauri::State;
+use tauri::{AppHandle, State};
 
 use crate::state::AppState;
 
@@ -98,6 +105,7 @@ pub struct Resumo {
     pub engine_presets: usize,
     pub providers: bool,
     pub secrets: usize,
+    pub owcli_projects: usize,
 }
 
 fn provedores_de(store: &Store) -> Value {
@@ -167,6 +175,13 @@ pub fn exportar(
         providers.insert("nineRouter".into(), json!({ "port": port }));
     }
 
+    let owcli_projects: Vec<Value> = store
+        .list_owcli_projects()
+        .map_err(|e| e.to_string())?
+        .into_iter()
+        .map(|p| json!({ "name": p.name, "path": p.path }))
+        .collect();
+
     let mut saida = json!({
         "format": FORMATO,
         "app": "OpenWeights",
@@ -176,6 +191,7 @@ pub fn exportar(
         "presets": presets,
         "enginePresets": engine_presets,
         "providers": providers,
+        "owcliProjects": owcli_projects,
         "includesSecrets": incluir_segredos,
     });
 
@@ -255,7 +271,14 @@ fn setting_valido(chave: &str, valor: &str) -> Option<String> {
     }
 }
 
-pub fn importar(store: &Store, doc: &Value, com_segredos: bool) -> Result<Resumo, String> {
+/// `pasta_aceita` diz se um caminho pode ser pasta de projeto do OwCLI nesta
+/// máquina (as regras de `owcli_projetos::motivo_para_recusar`).
+pub fn importar(
+    store: &Store,
+    doc: &Value,
+    com_segredos: bool,
+    pasta_aceita: &dyn Fn(&Path) -> bool,
+) -> Result<Resumo, String> {
     conferir(doc)?;
     let mut r = Resumo::default();
 
@@ -349,6 +372,25 @@ pub fn importar(store: &Store, doc: &Value, com_segredos: bool) -> Result<Resumo
         }
     }
 
+    let mut projetos: Vec<(String, &str)> = Vec::new();
+    for p in doc
+        .get("owcliProjects")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        let nome = p
+            .get("name")
+            .and_then(Value::as_str)
+            .and_then(|n| crate::owcli_projetos::nome_valido(n).ok());
+        match (nome, p.get("path").and_then(Value::as_str)) {
+            (Some(nome), Some(caminho)) if pasta_aceita(Path::new(caminho)) => {
+                projetos.push((nome, caminho))
+            }
+            _ => r.ignored += 1,
+        }
+    }
+
     // ---- daqui em diante só se grava.
     for (k, v) in &settings {
         store.set_setting(k, v).map_err(|e| e.to_string())?;
@@ -369,6 +411,11 @@ pub fn importar(store: &Store, doc: &Value, com_segredos: bool) -> Result<Resumo
             .save_engine_preset(name, "model", j)
             .map_err(|e| e.to_string())?;
         r.engine_presets += 1;
+    }
+
+    for (nome, caminho) in &projetos {
+        crate::owcli_projetos::importar_projeto(store, nome, caminho)?;
+        r.owcli_projects += 1;
     }
 
     if !escolhas_de_provedores.is_empty() {
@@ -432,18 +479,26 @@ pub fn config_export(state: State<'_, AppState>, include_secrets: bool) -> Resul
 /// arquivo não serve, nada é gravado.
 #[tauri::command]
 pub fn config_import(
+    app: AppHandle,
     state: State<'_, AppState>,
     text: String,
     include_secrets: bool,
 ) -> Result<Resumo, String> {
     let doc: Value =
         serde_json::from_str(&text).map_err(|e| format!("o texto não é um JSON válido: {e}"))?;
-    importar(&state.store, &doc, include_secrets)
+    let lugares = crate::owcli_projetos::lugares(&app)?;
+    importar(&state.store, &doc, include_secrets, &|p| {
+        crate::owcli_projetos::motivo_para_recusar(&lugares.pessoal, &lugares.raiz, p).is_none()
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn aceita_tudo(_: &Path) -> bool {
+        true
+    }
 
     fn armado() -> Store {
         let s = Store::open_in_memory().unwrap();
@@ -470,6 +525,7 @@ mod tests {
         s.save_preset("Criativo", r#"{"temperature":1.1}"#).unwrap();
         s.save_engine_preset("MTP turbo", "model", r#"{"parallel":2}"#)
             .unwrap();
+        s.add_owcli_project("p1", "API", "/codigo/api").unwrap();
         s
     }
 
@@ -500,11 +556,12 @@ mod tests {
         let a = armado();
         let doc = exportar(&a, true, "0.27.0").unwrap();
         let b = Store::open_in_memory().unwrap();
-        let r = importar(&b, &doc, true).unwrap();
+        let r = importar(&b, &doc, true, &aceita_tudo).unwrap();
         assert_eq!(r.profiles, 1);
         assert_eq!(r.presets, 1);
         assert_eq!(r.engine_presets, 1);
         assert_eq!(r.secrets, 3);
+        assert_eq!(r.owcli_projects, 1);
         assert!(r.providers);
         // O que b exporta é o que a exportou.
         assert_eq!(exportar(&b, true, "0.27.0").unwrap(), doc);
@@ -524,7 +581,7 @@ mod tests {
         let b = Store::open_in_memory().unwrap();
         b.set_setting("server_api_key", "minha-chave").unwrap();
         b.set_setting(PROVEDORES, r#"{"openRouter":{"apiKey":"minha-or"},"nineRouter":{"installed":true,"password":"meu-pw"}}"#).unwrap();
-        let r = importar(&b, &doc, false).unwrap();
+        let r = importar(&b, &doc, false, &aceita_tudo).unwrap();
         assert_eq!(r.secrets, 0);
         assert_eq!(
             b.get_setting("server_api_key").unwrap().as_deref(),
@@ -582,7 +639,7 @@ mod tests {
                 "outro": {"x": 1}
             }
         });
-        let r = importar(&b, &doc, false).unwrap();
+        let r = importar(&b, &doc, false, &aceita_tudo).unwrap();
         // Ignorados: porta inválida, lan ligada, models_max 0, a porta do 9router.
         assert_eq!(r.ignored, 4, "{r:?}");
         assert!(b.get_setting("server_port").unwrap().is_none());
@@ -604,6 +661,40 @@ mod tests {
     }
 
     #[test]
+    fn os_projetos_do_owcli_viajam_e_o_caminho_ausente_entra_assim_mesmo() {
+        let doc = json!({
+            "app": "OpenWeights", "format": 1,
+            "owcliProjects": [
+                {"name": "API", "path": "/nao/existe/nesta/maquina"},
+                {"name": "Casa", "path": "/home/ana"},
+                {"name": "", "path": "/sem/nome"},
+                {"name": "Sem caminho"},
+                {"name": "Site", "path": "/codigo/site"},
+            ],
+        });
+        let b = Store::open_in_memory().unwrap();
+        b.add_owcli_project("velho", "site antigo", "/codigo/site")
+            .unwrap();
+        let r = importar(&b, &doc, false, &|p| p != Path::new("/home/ana")).unwrap();
+        assert_eq!(r.owcli_projects, 2);
+        assert_eq!(r.ignored, 3, "{r:?}");
+        let lista = b.list_owcli_projects().unwrap();
+        let pares: Vec<(&str, &str)> = lista
+            .iter()
+            .map(|p| (p.name.as_str(), p.path.as_str()))
+            .collect();
+        assert_eq!(
+            pares,
+            [
+                ("API", "/nao/existe/nesta/maquina"),
+                ("Site", "/codigo/site")
+            ]
+        );
+        // A pasta que já era de um projeto só trocou o nome dele.
+        assert_eq!(b.owcli_project("velho").unwrap().unwrap().name, "Site");
+    }
+
+    #[test]
     fn perfil_invalido_no_meio_nao_deixa_gravacao_pela_metade() {
         let b = Store::open_in_memory().unwrap();
         let doc = json!({
@@ -611,7 +702,7 @@ mod tests {
             "server": {"server_parallel": "3"},
             "profiles": [{"model": "bom", "profile": {"ctx": 4096}}, {"model": "ruim", "profile": {"ctx": "x"}}],
         });
-        assert!(importar(&b, &doc, false).is_err());
+        assert!(importar(&b, &doc, false, &aceita_tudo).is_err());
         assert!(b.get_setting("server_parallel").unwrap().is_none());
         assert!(b.model_profile("bom").unwrap().is_none());
     }
@@ -625,14 +716,14 @@ mod tests {
             json!({"app":"OpenWeights","format":2}),
             json!({"app":"OpenWeights"}),
         ] {
-            assert!(importar(&b, &ruim, false).is_err(), "{ruim}");
+            assert!(importar(&b, &ruim, false, &aceita_tudo).is_err(), "{ruim}");
         }
         assert!(b.get_setting("server_port").unwrap().is_none());
         // Um perfil que o app não entende derruba o import inteiro no meio?
         // Não: chega a esse ponto só depois de conferido, e falha com o nome.
         let doc = json!({"app":"OpenWeights","format":1,"profiles":[{"model":"m","profile":{"ctx":"não é número"}}]});
         assert!(
-            importar(&b, &doc, false)
+            importar(&b, &doc, false, &aceita_tudo)
                 .unwrap_err()
                 .contains("perfil de m")
         );

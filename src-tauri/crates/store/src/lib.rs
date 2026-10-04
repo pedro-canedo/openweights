@@ -15,6 +15,7 @@ pub mod comparison;
 pub mod engine_presets;
 pub mod mcp;
 pub mod memory;
+pub mod owcli_projects;
 pub mod perf;
 pub mod serve;
 pub mod tuning;
@@ -193,6 +194,8 @@ impl Store {
         engine_presets::init(&conn)?;
         // Totais "desde sempre" das estatísticas de serviço (por modelo).
         serve::init(&conn)?;
+        // Projetos do OwCLI (nome e pasta).
+        owcli_projects::init(&conn)?;
         Ok(Self {
             conn: Mutex::new(conn),
         })

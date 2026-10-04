@@ -23,6 +23,7 @@ mod janela;
 mod logs;
 mod optimization;
 mod owcli_historico;
+mod owcli_projetos;
 mod serve_stats;
 mod spec_bench;
 mod state;
@@ -258,6 +259,10 @@ fn main() {
             commands_owcli::owcli_historico,
             commands_owcli::owcli_modelos,
             commands_owcli::owcli_renomear,
+            owcli_projetos::owcli_projetos,
+            owcli_projetos::owcli_projeto_criar,
+            owcli_projetos::owcli_projeto_renomear,
+            owcli_projetos::owcli_projeto_remover,
             // Ajustar para esta máquina.
             commands_tuning::tune_advise,
             commands_tuning::tune_apply,
