@@ -12,7 +12,7 @@
 //!   escrever num pseudoterminal cheio pode esperar.
 
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -89,6 +89,187 @@ fn pasta_ou_pessoal(app: &AppHandle, pasta: Option<String>) -> CmdResult<PathBuf
     }
 }
 
+// ------------------------------------------------- a pasta do agente ---
+//
+// O agente escreve na pasta em que abre (`--sandbox workspace-write`). Sem
+// pasta escolhida, abrir na pasta pessoal dava a ele a pasta pessoal inteira;
+// agora cada conversa avulsa ganha uma pasta só dela, `~/OwCLI/<id>`. Os
+// projetos moram em `~/OwCLI/projetos/<nome>`, que nunca casa com o id.
+
+/// A raiz das pastas do agente: `~/OwCLI`. Num build de desenvolvimento,
+/// `OW_OWCLI_RAIZ` a troca por uma pasta de teste; no app publicado, não.
+pub fn raiz_owcli(app: &AppHandle) -> CmdResult<PathBuf> {
+    #[cfg(debug_assertions)]
+    if let Some(v) = std::env::var_os("OW_OWCLI_RAIZ").filter(|v| !v.is_empty()) {
+        return Ok(PathBuf::from(v));
+    }
+    app.path()
+        .home_dir()
+        .map(|h| h.join("OwCLI"))
+        .map_err(|e| format!("sem pasta pessoal: {e}"))
+}
+
+/// O dia e a hora (UTC) de um instante, como `AAAAMMDD-HHMMSS`. A conta é a
+/// do calendário civil (dias desde 1970 → ano, mês, dia), sem crate de datas.
+fn carimbo(segundos: u64) -> String {
+    let dias = (segundos / 86_400) as i64;
+    let resto = segundos % 86_400;
+    let z = dias + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let dia = doy - (153 * mp + 2) / 5 + 1;
+    let mes = if mp < 10 { mp + 3 } else { mp - 9 };
+    let ano = yoe + era * 400 + i64::from(mes <= 2);
+    format!(
+        "{ano:04}{mes:02}{dia:02}-{:02}{:02}{:02}",
+        resto / 3_600,
+        resto / 60 % 60,
+        resto % 60
+    )
+}
+
+/// Um id novo de pasta avulsa: `AAAAMMDD-HHMMSS-xxxx` (4 hex aleatórios).
+/// Legível, ordena por data e não colide com `projetos`.
+fn novo_id_de_pasta() -> CmdResult<String> {
+    let agora = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let mut sorte = [0u8; 2];
+    getrandom::fill(&mut sorte).map_err(|e| e.to_string())?;
+    Ok(format!(
+        "{}-{:02x}{:02x}",
+        carimbo(agora),
+        sorte[0],
+        sorte[1]
+    ))
+}
+
+/// O nome tem a forma exata do id de pasta avulsa.
+fn eh_id_de_pasta(nome: &str) -> bool {
+    let b = nome.as_bytes();
+    b.len() == 20
+        && b[..8].iter().all(u8::is_ascii_digit)
+        && b[8] == b'-'
+        && b[9..15].iter().all(u8::is_ascii_digit)
+        && b[15] == b'-'
+        && b[16..]
+            .iter()
+            .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(c))
+}
+
+/// Dois caminhos (já canônicos) apontam para a mesma pasta. No Windows a
+/// caixa não conta.
+pub fn mesma_pasta(a: &Path, b: &Path) -> bool {
+    if cfg!(windows) {
+        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    } else {
+        a == b
+    }
+}
+
+/// `caminho` é uma pasta avulsa do agente: filha direta da `raiz`, com o nome
+/// no formato do id. É a ÚNICA porta para o app apagar uma pasta, então
+/// recusa o que pode enganar: `..` ou `.` no caminho, a própria pasta ser um
+/// link (ou junção), e um pai que só parece a raiz (os dois são
+/// canonicalizados, o que também resolve a caixa no Windows). A pasta pode
+/// não existir mais (retomar uma conversa cuja pasta sumiu); a raiz, não.
+pub fn eh_pasta_avulsa(raiz: &Path, caminho: &Path) -> bool {
+    use std::path::Component;
+    if caminho
+        .components()
+        .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+    {
+        return false;
+    }
+    let Some(nome) = caminho.file_name().and_then(|n| n.to_str()) else {
+        return false;
+    };
+    if !eh_id_de_pasta(nome) {
+        return false;
+    }
+    match std::fs::symlink_metadata(caminho) {
+        Ok(m) if m.file_type().is_symlink() || !m.is_dir() => return false,
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return false,
+    }
+    let (Some(pai), Ok(raiz)) = (caminho.parent(), std::fs::canonicalize(raiz)) else {
+        return false;
+    };
+    std::fs::canonicalize(pai).is_ok_and(|pai| mesma_pasta(&pai, &raiz))
+}
+
+/// A pasta em que o agente abre.
+///
+/// - Sem pasta: uma pasta avulsa nova em `raiz`, só desta conversa.
+/// - Com pasta que existe: ela mesma.
+/// - Retomando uma conversa cuja pasta sumiu: se era avulsa, o app a recria;
+///   senão, um erro que diz o que fazer. Nunca a pasta pessoal.
+pub fn pasta_do_agente(raiz: &Path, pasta: Option<String>, retomar: bool) -> CmdResult<PathBuf> {
+    let Some(p) = pasta.filter(|p| !p.trim().is_empty()).map(PathBuf::from) else {
+        return criar_pasta_avulsa(raiz);
+    };
+    if p.is_dir() {
+        return Ok(p);
+    }
+    if !retomar {
+        return Err(format!("a pasta {} não existe", p.display()));
+    }
+    if eh_pasta_avulsa_ou_raiz_ausente(raiz, &p) {
+        std::fs::create_dir_all(raiz).map_err(|e| format!("{}: {e}", raiz.display()))?;
+        match std::fs::create_dir(&p) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(format!("{}: {e}", p.display())),
+        }
+        // Depois de criada, a pasta tem de continuar passando na porta.
+        if eh_pasta_avulsa(raiz, &p) {
+            return Ok(p);
+        }
+    }
+    Err(format!(
+        "owcli-pasta-sumiu: a pasta {} não existe mais; recrie-a ou exclua a conversa.",
+        p.display()
+    ))
+}
+
+/// A regra de `eh_pasta_avulsa` também quando a raiz inteira sumiu (alguém
+/// apagou `~/OwCLI`): aí não há o que canonicalizar, e vale a forma do
+/// caminho — o pai é a raiz, letra por letra, e o nome é um id.
+fn eh_pasta_avulsa_ou_raiz_ausente(raiz: &Path, caminho: &Path) -> bool {
+    if raiz.exists() {
+        return eh_pasta_avulsa(raiz, caminho);
+    }
+    use std::path::Component;
+    !caminho
+        .components()
+        .any(|c| matches!(c, Component::ParentDir | Component::CurDir))
+        && caminho
+            .file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(eh_id_de_pasta)
+        && caminho.parent().is_some_and(|pai| mesma_pasta(pai, raiz))
+}
+
+fn criar_pasta_avulsa(raiz: &Path) -> CmdResult<PathBuf> {
+    std::fs::create_dir_all(raiz).map_err(|e| format!("{}: {e}", raiz.display()))?;
+    // `create_dir` falha se a pasta já existe: duas abas no mesmo segundo
+    // nunca dividem a pasta.
+    for _ in 0..8 {
+        let p = raiz.join(novo_id_de_pasta()?);
+        match std::fs::create_dir(&p) {
+            Ok(()) => return Ok(p),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("{}: {e}", p.display())),
+        }
+    }
+    Err("não foi possível criar a pasta da conversa".to_string())
+}
+
 #[tauri::command]
 pub async fn terminal_abrir_shell(
     app: AppHandle,
@@ -125,6 +306,8 @@ pub async fn terminal_abrir_shell(
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PedidoDeOwcli {
+    /// A pasta do projeto ou da conversa retomada; sem ela, uma pasta avulsa
+    /// nova em `~/OwCLI`.
     pub pasta: Option<String>,
     pub colunas: u16,
     pub linhas: u16,
@@ -156,12 +339,11 @@ pub async fn terminal_abrir_owcli(
         Some(_) => return Err("conversa inválida".to_string()),
         None => None,
     };
-    // A pasta de uma conversa antiga pode ter sido apagada ou movida: aí ela
-    // continua na pasta pessoal, em vez de não abrir.
-    let pasta = match pasta_ou_pessoal(&app, pedido.pasta) {
-        Err(_) if retomar.is_some() => pasta_ou_pessoal(&app, None)?,
-        outra => outra?,
-    };
+    // Sem pasta, uma pasta avulsa só desta conversa. A pasta de uma conversa
+    // antiga pode ter sumido: a avulsa é recriada, a outra dá erro — nunca a
+    // pasta pessoal, onde o agente poderia escrever em tudo.
+    let raiz = raiz_owcli(&app)?;
+    let pasta = pasta_do_agente(&raiz, pedido.pasta, retomar.is_some())?;
     let aprovacao = match pedido.aprovacao.as_deref() {
         Some(a @ ("untrusted" | "never" | "on-request")) => a.to_string(),
         _ => "on-request".to_string(),
@@ -388,5 +570,199 @@ mod testes_do_agente {
         ));
         assert_eq!(&a[..2], ["-c", "show_raw_agent_reasoning=true"]);
         assert!(!a.contains(&"resume".to_string()) && !a.contains(&"--model".to_string()));
+    }
+}
+
+#[cfg(test)]
+mod testes_da_pasta {
+    use super::*;
+
+    /// Uma pasta de teste só deste teste, apagada no fim.
+    struct Temp(PathBuf);
+    impl Temp {
+        fn nova(nome: &str) -> Self {
+            let p = std::env::temp_dir().join(format!(
+                "ow-pasta-{nome}-{}-{}",
+                std::process::id(),
+                novo_id_de_pasta().unwrap()
+            ));
+            std::fs::create_dir_all(&p).unwrap();
+            Temp(p)
+        }
+    }
+    impl Drop for Temp {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn o_carimbo_e_o_calendario_civil_em_utc() {
+        assert_eq!(carimbo(0), "19700101-000000");
+        // 2024-02-29 23:59:59 UTC: ano bissexto.
+        assert_eq!(carimbo(1_709_251_199), "20240229-235959");
+        assert_eq!(carimbo(1_791_123_373), "20261004-141613");
+    }
+
+    #[test]
+    fn o_id_gerado_tem_a_forma_que_a_porta_aceita() {
+        let id = novo_id_de_pasta().unwrap();
+        assert!(eh_id_de_pasta(&id), "{id}");
+        for ruim in [
+            "projetos",
+            "20261004-141613",
+            "20261004-141613-ABCD",
+            "20261004-141613-abcg",
+            "2026100a-141613-abcd",
+            "20261004_141613-abcd",
+            "20261004-141613-abcde",
+        ] {
+            assert!(!eh_id_de_pasta(ruim), "{ruim}");
+        }
+    }
+
+    #[test]
+    fn sem_pasta_nasce_uma_pasta_avulsa_nova_e_unica() {
+        let t = Temp::nova("nova");
+        let raiz = t.0.join("OwCLI");
+        let a = pasta_do_agente(&raiz, None, false).unwrap();
+        let b = pasta_do_agente(&raiz, Some("  ".into()), false).unwrap();
+        assert_ne!(a, b);
+        assert!(a.is_dir() && b.is_dir());
+        assert_eq!(a.parent(), Some(raiz.as_path()));
+        assert!(eh_pasta_avulsa(&raiz, &a));
+    }
+
+    #[test]
+    fn a_porta_da_pasta_avulsa() {
+        let t = Temp::nova("porta");
+        let raiz = t.0.join("OwCLI");
+        let avulsa = pasta_do_agente(&raiz, None, false).unwrap();
+        let nome = avulsa.file_name().unwrap().to_str().unwrap().to_string();
+        assert!(eh_pasta_avulsa(&raiz, &avulsa));
+
+        // Caminho de fora da raiz, mesmo com nome de id.
+        let fora = t.0.join(&nome);
+        std::fs::create_dir_all(&fora).unwrap();
+        assert!(!eh_pasta_avulsa(&raiz, &fora));
+        // `..` que volta para a mesma pasta continua recusado.
+        let volta = raiz.join(&nome).join("..").join(&nome);
+        assert!(!eh_pasta_avulsa(&raiz, &volta));
+        // Um `.` no meio o `Path` já descarta: é o mesmo caminho.
+        let ponto = raiz.join(".").join(&nome);
+        assert!(eh_pasta_avulsa(&raiz, &ponto));
+        // A pasta dos projetos e o que mora nela.
+        let projetos = raiz.join("projetos");
+        std::fs::create_dir_all(projetos.join(&nome)).unwrap();
+        assert!(!eh_pasta_avulsa(&raiz, &projetos));
+        assert!(!eh_pasta_avulsa(&raiz, &projetos.join(&nome)));
+        // A própria raiz e um neto com nome de id.
+        assert!(!eh_pasta_avulsa(&raiz, &raiz));
+        assert!(!eh_pasta_avulsa(&raiz, &avulsa.join(&nome)));
+        // Um arquivo com nome de id não é pasta.
+        let arquivo = raiz.join("20200101-000000-0000");
+        std::fs::write(&arquivo, b"x").unwrap();
+        assert!(!eh_pasta_avulsa(&raiz, &arquivo));
+        // Uma avulsa que sumiu ainda é avulsa (é o caso de recriar).
+        let sumida = raiz.join("20200101-000000-abcd");
+        assert!(eh_pasta_avulsa(&raiz, &sumida));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn no_windows_a_caixa_nao_conta() {
+        let t = Temp::nova("caixa");
+        let raiz = t.0.join("OwCLI");
+        let avulsa = pasta_do_agente(&raiz, None, false).unwrap();
+        let nome = avulsa.file_name().unwrap().to_str().unwrap();
+        let outra_caixa = PathBuf::from(raiz.to_string_lossy().to_uppercase()).join(nome);
+        assert!(eh_pasta_avulsa(&raiz, &outra_caixa));
+        let raiz_em_minusculas = PathBuf::from(raiz.to_string_lossy().to_lowercase());
+        assert!(eh_pasta_avulsa(&raiz_em_minusculas, &avulsa));
+    }
+
+    /// Um link com nome de id dentro da raiz, apontando para fora, não é
+    /// avulsa: apagá-lo apagaria o que ele aponta. Criar link no Windows
+    /// pede o modo de desenvolvedor; sem ele, essa parte não tem o que provar.
+    #[test]
+    fn um_link_com_nome_de_id_nao_e_avulsa() {
+        let t = Temp::nova("link");
+        let raiz = t.0.join("OwCLI");
+        std::fs::create_dir_all(&raiz).unwrap();
+        let alvo = t.0.join("importante");
+        std::fs::create_dir_all(&alvo).unwrap();
+        let link = raiz.join("20200101-000000-beef");
+        #[cfg(unix)]
+        let criado = std::os::unix::fs::symlink(&alvo, &link);
+        #[cfg(windows)]
+        let criado = std::os::windows::fs::symlink_dir(&alvo, &link);
+        match criado {
+            Ok(()) => assert!(!eh_pasta_avulsa(&raiz, &link)),
+            Err(e) => eprintln!("sem permissão para criar link ({e}); pulando"),
+        }
+        // Uma raiz que é link (OwCLI em outro disco) continua valendo.
+        let raiz_real = t.0.join("noutro-disco");
+        std::fs::create_dir_all(raiz_real.join("20200101-000000-cafe")).unwrap();
+        let raiz_link = t.0.join("OwCLI-link");
+        #[cfg(unix)]
+        let criado = std::os::unix::fs::symlink(&raiz_real, &raiz_link);
+        #[cfg(windows)]
+        let criado = std::os::windows::fs::symlink_dir(&raiz_real, &raiz_link);
+        if criado.is_ok() {
+            assert!(eh_pasta_avulsa(
+                &raiz_link,
+                &raiz_link.join("20200101-000000-cafe")
+            ));
+        }
+    }
+
+    #[test]
+    fn retomar_recria_a_avulsa_sumida_e_recusa_a_outra() {
+        let t = Temp::nova("retomar");
+        let raiz = t.0.join("OwCLI");
+        let avulsa = pasta_do_agente(&raiz, None, false).unwrap();
+        std::fs::remove_dir(&avulsa).unwrap();
+        let de_novo = pasta_do_agente(&raiz, Some(avulsa.to_string_lossy().into()), true).unwrap();
+        assert_eq!(de_novo, avulsa);
+        assert!(avulsa.is_dir());
+
+        // A pasta de um projeto que sumiu: erro que diz o que fazer, nunca
+        // a pasta pessoal.
+        let projeto = raiz.join("projetos").join("site");
+        let erro =
+            pasta_do_agente(&raiz, Some(projeto.to_string_lossy().into()), true).unwrap_err();
+        assert!(erro.starts_with("owcli-pasta-sumiu: "), "{erro}");
+        assert!(erro.contains("site"), "{erro}");
+        assert!(!projeto.exists(), "não recria o que não é avulso");
+
+        // Uma pasta qualquer que sumiu, sem retomar: o erro de sempre.
+        let erro =
+            pasta_do_agente(&raiz, Some(projeto.to_string_lossy().into()), false).unwrap_err();
+        assert!(erro.contains("não existe"), "{erro}");
+
+        // Com `..` no caminho, nem a forma de avulsa salva.
+        let nome = avulsa.file_name().unwrap().to_str().unwrap().to_string();
+        std::fs::remove_dir(&avulsa).unwrap();
+        let torto = raiz.join("x").join("..").join(&nome);
+        assert!(pasta_do_agente(&raiz, Some(torto.to_string_lossy().into()), true).is_err());
+        assert!(!avulsa.exists());
+    }
+
+    #[test]
+    fn retomar_recria_ate_a_raiz_inteira_que_sumiu() {
+        let t = Temp::nova("raiz-sumiu");
+        let raiz = t.0.join("OwCLI");
+        let avulsa = raiz.join("20200101-000000-0a0b");
+        let p = pasta_do_agente(&raiz, Some(avulsa.to_string_lossy().into()), true).unwrap();
+        assert!(p.is_dir() && eh_pasta_avulsa(&raiz, &p));
+    }
+
+    #[test]
+    fn uma_pasta_que_existe_e_usada_como_esta() {
+        let t = Temp::nova("existe");
+        let raiz = t.0.join("OwCLI");
+        let p = pasta_do_agente(&raiz, Some(t.0.to_string_lossy().into()), false).unwrap();
+        assert_eq!(p, t.0);
+        assert!(!raiz.exists(), "não cria a raiz à toa");
     }
 }
