@@ -49,9 +49,34 @@ jobs:
             'site/**/*.md' 'docs/**/*.md' '*.md'
           fail: false
 
+      # Uma issue só, atualizada a cada rodada. Abrir uma nova por falha
+      # empilhava duplicatas com o mesmo relatório (#2 e #4).
+      - name: Issue aberta de rodada anterior
+        id: aberta
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TITULO: Links quebrados na documentação
+        run: |
+          numero=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --label docs \
+            --json number,title \
+            --jq 'map(select(.title == env.TITULO)) | .[0].number // empty')
+          echo "numero=$numero" >> "$GITHUB_OUTPUT"
+
       - uses: peter-evans/create-issue-from-file@v5
         if: steps.lychee.outputs.exit_code != 0
         with:
           title: Links quebrados na documentação
           content-filepath: ./lychee/out.md
           labels: docs
+          issue-number: ${{ steps.aberta.outputs.numero }}
+
+      # Link voltou a responder: a issue deixa de ser verdade e fecha sozinha.
+      - name: Fechar issue resolvida
+        if: steps.lychee.outputs.exit_code == 0 && steps.aberta.outputs.numero != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMERO: ${{ steps.aberta.outputs.numero }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh issue close "$NUMERO" -R "$GITHUB_REPOSITORY" \
+            -c "Todos os links responderam na rodada $RUN_URL."

@@ -12,6 +12,15 @@ timeout = 20
 max_concurrency = 8
 no_progress = true
 
+# Link para arquivo do próprio repositório é conferido no raw, não no blob.
+# A página `blob/` do github.com devolve 503 para robô de tempos em tempos
+# (duas issues abertas, #2 e #4, ambas com os arquivos existindo na tag e no
+# main). O raw sai pela CDN, responde 404 de verdade quando o arquivo some e
+# usa o mesmo `<ref>/<caminho>` — então a checagem continua dizendo a verdade.
+remap = [
+  "^https://github\\.com/pedro-canedo/openweights/blob/(.+)$ https://raw.githubusercontent.com/pedro-canedo/openweights/$1",
+]
+
 exclude = [
   # Redireciona para a tag mais nova; o destino muda a cada release.
   "^https://github\\.com/pedro-canedo/openweights/releases/latest",
