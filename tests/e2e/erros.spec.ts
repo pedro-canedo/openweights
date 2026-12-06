@@ -58,6 +58,7 @@ test("a prévia do comando diz se o que roda é o que está configurado, e copia
 
   await previa.getByRole("button", { name: "Copiar como comando" }).click();
   await expect(page.getByText("Comando copiado.")).toBeVisible();
-  const colado = await page.evaluate(() => navigator.clipboard.readText());
+  // No Windows o Chromium devolve a área de transferência com CRLF.
+  const colado = (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
   expect(colado).toContain("GGML_OP_OFFLOAD_MIN_BATCH=32 \\\nllama-server --models-dir /dados/models");
 });
