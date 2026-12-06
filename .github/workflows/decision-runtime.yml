@@ -20,8 +20,8 @@ jobs:
   windows:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           repository: thecodacus/llama.cpp
           ref: 14d04e755fa28653e87b9a07072892265bdc0fad
@@ -55,8 +55,8 @@ jobs:
     steps:
       - name: Dependencies
         run: apt-get update && apt-get install -y git cmake build-essential python3 libgomp1
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           repository: thecodacus/llama.cpp
           ref: 14d04e755fa28653e87b9a07072892265bdc0fad

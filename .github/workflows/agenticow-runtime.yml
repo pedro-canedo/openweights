@@ -41,13 +41,13 @@ jobs:
     continue-on-error: ${{ matrix.optional == true }}
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           repository: ${{ env.AGENTICOW_REPOSITORY }}
           ref: ${{ env.AGENTICOW_REVISION }}
           path: agenticow
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: ${{ env.NODE_VERSION }}
 

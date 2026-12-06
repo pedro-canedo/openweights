@@ -18,8 +18,8 @@ jobs:
   windows:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           repository: GenerelSchwerz/llama.cpp
           ref: b46f7f7a436f990932d3da3ec53380e2b9effc89
@@ -48,8 +48,8 @@ jobs:
     steps:
       - name: Dependencies
         run: apt-get update && apt-get install -y git cmake build-essential python3 libgomp1
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
         with:
           repository: GenerelSchwerz/llama.cpp
           ref: b46f7f7a436f990932d3da3ec53380e2b9effc89
