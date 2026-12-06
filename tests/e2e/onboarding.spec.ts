@@ -29,11 +29,11 @@ test("do computador ao primeiro modelo, em três passos", async ({ page }) => {
   // Três sugestões, cada uma com a versão recomendada e o veredito.
   const baixar = dialogo.getByRole("button", { name: /^Baixar .* e conversar$/ });
   await expect(baixar).toHaveCount(3);
-  await expect(dialogo).toContainText("Qwen3.6 35B-A3B");
+  await expect(dialogo).toContainText("Qwen4 35B-A3B");
   await expect(dialogo).toContainText("UD-Q4_K_XL");
 
-  await dialogo.getByRole("button", { name: "Baixar Qwen3.6 35B-A3B e conversar" }).click();
-  await expect(dialogo).toContainText("Baixando Qwen3.6 35B-A3B…");
+  await dialogo.getByRole("button", { name: "Baixar Qwen4 35B-A3B e conversar" }).click();
+  await expect(dialogo).toContainText("Baixando Qwen4 35B-A3B…");
   await expect(dialogo.getByRole("progressbar")).toBeVisible();
 
   // Fechar não cancela: o download segue no painel de downloads.

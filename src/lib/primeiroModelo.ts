@@ -17,8 +17,11 @@ export interface Candidato {
 
 export const CANDIDATOS: Candidato[] = [
   { repoId: "unsloth/Ornith-1.0-9B-GGUF", nome: "Ornith 9B", padrao: true },
-  { repoId: "unsloth/Qwen3.6-35B-A3B-GGUF", nome: "Qwen3.6 35B-A3B" },
+  // Revista em dez/2026: o Qwen4 35B-A3B (motor b12977+) substitui o
+  // Qwen3.6 da mesma faixa, e o Inkling 2 Mini (MoE 26B, ~3B ativos) entra.
+  { repoId: "unsloth/Qwen4-35B-A3B-GGUF", nome: "Qwen4 35B-A3B" },
   { repoId: "unsloth/Qwen3.8-27B-GGUF", nome: "Qwen3.8 27B" },
+  { repoId: "unsloth/Inkling-2-Mini-GGUF", nome: "Inkling 2 Mini" },
   { repoId: "unsloth/gemma-4-12b-it-GGUF", nome: "Gemma 4 12B" },
   { repoId: "unsloth/Qwen3.5-9B-GGUF", nome: "Qwen3.5 9B" },
   { repoId: "unsloth/gemma-4-E4B-it-GGUF", nome: "Gemma 4 E4B" },
