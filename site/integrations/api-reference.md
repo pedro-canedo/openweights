@@ -63,6 +63,27 @@ POST /v1/embeddings
 Works when the loaded model produces embeddings. A chat model asked for
 embeddings answers with an error rather than a meaningless vector.
 
+## OpenAI Responses and Anthropic Messages
+
+```
+POST /v1/responses
+POST /v1/messages
+POST /v1/messages/count_tokens
+```
+
+The same server also speaks the two other shapes coding agents use, on the
+same port and with the same key, so no proxy is needed:
+
+- **`/v1/responses`** is the OpenAI Responses API. It is what the OwCLI agent
+  talks to, through the app's own gateway.
+- **`/v1/messages`** is the Anthropic Messages API — the **Claude Code**
+  shortcut points `ANTHROPIC_BASE_URL` at the server root and uses it. The key
+  goes in the `x-api-key` header, as Anthropic clients send it.
+
+Both apply the model's chat template exactly like chat completions, so the
+same model ids work, and a model that thinks returns its reasoning as the
+API's own reasoning block.
+
 ## Listing models
 
 ```
@@ -116,13 +137,14 @@ consequences worth knowing:
 ## Errors
 
 Errors come back in the shape OpenAI clients expect, with an HTTP status and a
-JSON body. The two you will actually meet:
+JSON body. The ones you will actually meet:
 
 | Status | Usually means |
 |---|---|
 | `401` | An API key is set and the request did not present it |
 | `404` | The `model` id does not exist — check `GET /v1/models` |
-| `500` | The engine refused the request. A common cause is a parameter the model's chat template does not accept, such as a reasoning-effort level it never declared |
+| `400` | The engine refused the request. A common cause is a reasoning-effort level the model's chat template rejects; the body lists the levels it accepts |
+| `500` | The engine failed while answering — the log says why |
 | `503` | The server is up but the model is still loading |
 
 The full log is in **Local Server → Advanced**, and it is the fastest way to

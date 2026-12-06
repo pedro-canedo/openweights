@@ -63,6 +63,27 @@ POST /v1/embeddings
 Funciona quando o modelo carregado produz embeddings. Um modelo de chat a quem
 se pede embedding responde com erro, em vez de um vetor sem sentido.
 
+## OpenAI Responses e Anthropic Messages
+
+```
+POST /v1/responses
+POST /v1/messages
+POST /v1/messages/count_tokens
+```
+
+O mesmo servidor também fala os outros dois formatos que agentes de código
+usam, na mesma porta e com a mesma chave, sem precisar de proxy:
+
+- **`/v1/responses`** é a API Responses da OpenAI. É com ela que o agente do
+  OwCLI conversa, pelo gateway do próprio app.
+- **`/v1/messages`** é a API Messages da Anthropic — o atalho do **Claude
+  Code** aponta `ANTHROPIC_BASE_URL` para a raiz do servidor e usa essa rota. A
+  chave vai no cabeçalho `x-api-key`, como os clientes da Anthropic mandam.
+
+As duas aplicam o chat template do modelo do mesmo jeito que o chat
+completions, então os mesmos ids de modelo valem, e um modelo que pensa
+devolve o raciocínio no bloco de raciocínio da própria API.
+
 ## Listar modelos
 
 ```
@@ -117,13 +138,14 @@ consequências que vale conhecer:
 ## Erros
 
 Os erros voltam no formato que clientes OpenAI esperam, com status HTTP e corpo
-JSON. Os dois que você vai encontrar de verdade:
+JSON. Os que você vai encontrar de verdade:
 
 | Status | Costuma significar |
 |---|---|
 | `401` | Há chave de API definida e a requisição não apresentou |
 | `404` | O id em `model` não existe — confira `GET /v1/models` |
-| `500` | O motor recusou a requisição. Causa comum é um parâmetro que o chat template do modelo não aceita, como um nível de esforço de raciocínio que ele nunca declarou |
+| `400` | O motor recusou a requisição. Causa comum é um nível de esforço de raciocínio que o chat template do modelo rejeita; o corpo lista os níveis que ele aceita |
+| `500` | O motor falhou ao responder — o log diz o porquê |
 | `503` | O servidor está no ar e o modelo ainda está carregando |
 
 O log completo fica em **Servidor Local → Avançado**, e é o jeito mais rápido
