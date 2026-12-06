@@ -242,9 +242,10 @@ pub fn curated_flags() -> Vec<FlagSpec> {
         FlagSpec::new("no-kv-offload", "memory", Bool, PerModel)
             .aka(&["nkvo"])
             .tipado("kvOffload"),
-        // Obsoletas no llama.cpp desde a b10441. Continuam no catálogo para
-        // a busca reconhecer o nome que a pessoa aprendeu — e apontam para o
-        // mesmo controle tipado que `load-mode`, que é onde a escolha mora.
+        // Obsoletas no llama.cpp desde a b10441 e REMOVIDAS na v1.x (b12977):
+        // o servidor recusa as duas. Continuam no catálogo só para a busca
+        // reconhecer o nome que a pessoa aprendeu — e apontam para o mesmo
+        // controle tipado que `load-mode`, que é onde a escolha mora.
         FlagSpec::new("no-mmap", "memory", Bool, PerModel)
             .conflita(&["mlock", "load-mode"])
             .tipado("loadMode"),
@@ -342,6 +343,8 @@ pub fn curated_flags() -> Vec<FlagSpec> {
                 "draft-mtp",
                 "draft-dflash",
                 "draft-dspark",
+                "draft-dflash2",
+                "draft-lilicorr",
                 "ngram-simple",
                 "ngram-map-k",
                 "ngram-map-k4v",

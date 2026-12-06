@@ -132,7 +132,7 @@ pub struct RuntimeManager {
     pub(crate) install_lock: std::sync::Arc<tokio::sync::Mutex<()>>,
     /// Serializa a CADEIA do motor da PrismML inteira, não só cada variante:
     /// quem espera relê o marcador e o disco depois que o outro terminou, em
-    /// vez de repetir um download de 727 MB que acabou de reprovar.
+    /// vez de repetir um download de 792 MB que acabou de reprovar.
     pub(crate) prism_lock: std::sync::Arc<tokio::sync::Mutex<()>>,
     /// Acorda quem estiver instalando o motor da PrismML para desistir.
     pub(crate) prism_cancel: std::sync::Arc<tokio::sync::Notify>,
@@ -247,7 +247,7 @@ impl RuntimeManager {
     /// ainda pode reprovar — e ficar para sempre, sem prova, se o app fechasse
     /// ali. Se a prova falhar pelo MOMENTO (placa cheia, sonda sem resposta),
     /// os bytes conferidos ficam nessa pasta e a próxima tentativa só refaz a
-    /// prova, sem baixar 727 MB de novo.
+    /// prova, sem baixar 792 MB de novo.
     async fn install<F>(
         &self,
         repo: &str,
@@ -354,7 +354,7 @@ impl RuntimeManager {
             ))
         })?;
         // Um pacote fixado é UMA barra: o tarball e os wheels somam o total
-        // que a tela prometeu antes do clique (~727 MB), em vez de três
+        // que a tela prometeu antes do clique (~792 MB), em vez de três
         // barras que vão de 0 a 100% uma depois da outra.
         let mut faixa = Faixa {
             antes: 0,

@@ -37,11 +37,13 @@ use lr_types::{GpuVendor, HardwareProfile, tuning::EngineSource};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
-/// Release do fork homologada para esta versão do app (2026-09-18).
-pub const TAG: &str = "prism-b10709-9a9394a";
+/// Release do fork homologada para esta versão do app (2026-12-04). A
+/// anterior era `prism-b10709-9a9394a` (2026-09-18), com base no upstream
+/// de setembro.
+pub const TAG: &str = "prism-b12303-ba8becb";
 /// A build do llama.cpp em que essa release se baseia — é o que o binário
 /// reporta em `--version`, e o que a instalação confere.
-pub const UPSTREAM_BUILD: u64 = 10709;
+pub const UPSTREAM_BUILD: u64 = 12303;
 pub const REPOSITORY: &str = "PrismML-Eng/llama.cpp";
 
 /// Tamanho de reserva para uma variante sem número conferido — a tela
@@ -128,15 +130,16 @@ const RODA_CUBLAS: RodaNvidia = RodaNvidia {
     ],
 };
 
-/// `llama-prism-b10709-9a9394a-bin-linux-cuda-12.8-x64.tar.gz`: 167.241.119
-/// B e o SHA256 abaixo, conferidos na release e no arquivo baixado.
-/// Extraído, o pacote ocupa 206 MB; as bibliotecas, 869 MB.
+/// `llama-prism-b12303-ba8becb-bin-linux-cuda-12.8-x64.tar.gz`: 234.887.128
+/// B e o SHA256 abaixo, conferidos na release e no arquivo baixado
+/// (2026-12-06). Continua SEM cudart/cuBLAS dentro. Extraído, o pacote ocupa
+/// 295 MB; as bibliotecas, 869 MB.
 static CUDA128: PacoteFixado = PacoteFixado {
-    sha256: "8aec67eb023b251712c7e6490f367b5671bf587eced1436a9b85f4a90c3b7d3d",
-    bytes: 167_241_119,
+    sha256: "e370475b3d017e529582770bb544831b967a3e3298816835cea847e2f2a48e67",
+    bytes: 234_887_128,
     bibliotecas: &[RODA_CUDART, RODA_CUBLAS],
-    // 206 MB do pacote + 594 MB do wheel + 869 MB extraídos = 1,67 GB.
-    pico_em_disco: 1_750_000_000,
+    // 295 MB do pacote + 594 MB do wheel + 869 MB extraídos = 1,76 GB.
+    pico_em_disco: 1_850_000_000,
     exige_dispositivo_cuda: true,
 };
 
@@ -152,28 +155,30 @@ pub(crate) fn pacote_fixado(
 /// Quanto a instalação de cada variante do fork baixa — asset principal
 /// mais o cudart (Windows) ou as bibliotecas da NVIDIA (Linux CUDA),
 /// conferido na release e no PyPI em 2026-09-28. É o número que a tela
-/// mostra antes do clique; era um "150 MB" fixo, que no Linux CUDA é 727 MB
-/// e no Windows CUDA 13.3 é 511 MB.
+/// mostra antes do clique; era um "150 MB" fixo, que no Linux CUDA é 792 MB
+/// e no Windows CUDA 13.3 é 587 MB.
 pub fn download_bytes(os: &str, variant: BackendVariant) -> u64 {
     use BackendVariant::*;
     match (os, variant) {
-        ("windows", Cuda13) => 145_031_500 + 390_970_417,
-        ("windows", Cuda12) => 253_442_371 + 391_443_627,
-        ("windows", Vulkan) => 29_908_460,
-        ("windows", Cpu) => 18_785_841,
+        // Conferidos na release `prism-b12303-ba8becb` em 2026-12-06.
+        ("windows", Cuda13) => 224_460_694 + 390_970_417,
+        ("windows", Cuda12) => 354_978_850 + 391_443_627,
+        ("windows", Vulkan) => 28_903_964,
+        ("windows", Cpu) => 21_717_679,
         ("linux", Cuda128) => CUDA128.total_download_bytes(),
-        ("linux", Vulkan) => 34_248_149,
-        ("linux", Cpu) => 17_108_139,
-        ("macos", MacosArm64) => 11_500_187,
-        ("macos", MacosX64) => 11_515_388,
+        ("linux", Vulkan) => 34_019_667,
+        ("linux", Cpu) => 19_839_622,
+        ("macos", MacosArm64) => 13_226_946,
+        ("macos", MacosX64) => 12_644_949,
         _ => TAMANHO_APROXIMADO_BYTES,
     }
 }
 
 /// Quanto a variante ocupa instalada, quando isso é bem maior que o
-/// download (o CUDA 12.8: ~1,07 GB no disco para 727 MB baixados).
+/// download (o CUDA 12.8: ~1,08 GB no disco para 792 MB baixados).
 pub fn disk_bytes(os: &str, variant: BackendVariant) -> Option<u64> {
-    (os == "linux" && variant == BackendVariant::Cuda128).then_some(1_074_957_745)
+    // 295 MB do pacote extraído + 869 MB das bibliotecas da NVIDIA.
+    (os == "linux" && variant == BackendVariant::Cuda128).then_some(1_163_500_000)
 }
 
 /// O fork publica para as mesmas plataformas que o app sabe instalar
@@ -188,7 +193,7 @@ pub fn supported(profile: &HardwareProfile) -> bool {
 /// - Linux x86_64 com NVIDIA como placa principal;
 /// - NVML respondeu (`cuda_compute` presente): sem ele não há userspace do
 ///   driver, logo não há `libcuda.so.1` — é o container sem `--nvidia`, e
-///   baixar 727 MB para falhar na certa seria o pior dos mundos;
+///   baixar 792 MB para falhar na certa seria o pior dos mundos;
 /// - compute capability < 12: a RTX 50 decodifica de forma errática com o
 ///   binário pronto do Linux (KNOWN_ISSUES do fork, #199);
 /// - AVX2: o `libggml-cpu` do pacote CUDA é um só, AVX2, sem dispatch — numa
@@ -793,7 +798,7 @@ mod tests {
         }
         assert_eq!(
             crate::asset_name_for("linux", TAG, BackendVariant::Cuda128).as_deref(),
-            Some("llama-prism-b10709-9a9394a-bin-linux-cuda-12.8-x64.tar.gz")
+            Some("llama-prism-b12303-ba8becb-bin-linux-cuda-12.8-x64.tar.gz")
         );
     }
 
@@ -804,35 +809,35 @@ mod tests {
         let nome = |os, v| crate::asset_name_for(os, TAG, v);
         assert_eq!(
             nome("windows", BackendVariant::Cuda13).as_deref(),
-            Some("llama-prism-b10709-9a9394a-bin-win-cuda-13.3-x64.zip")
+            Some("llama-prism-b12303-ba8becb-bin-win-cuda-13.3-x64.zip")
         );
         assert_eq!(
             nome("windows", BackendVariant::Cuda12).as_deref(),
-            Some("llama-prism-b10709-9a9394a-bin-win-cuda-12.4-x64.zip")
+            Some("llama-prism-b12303-ba8becb-bin-win-cuda-12.4-x64.zip")
         );
         assert_eq!(
             nome("windows", BackendVariant::Vulkan).as_deref(),
-            Some("llama-prism-b10709-9a9394a-bin-win-vulkan-x64.zip")
+            Some("llama-prism-b12303-ba8becb-bin-win-vulkan-x64.zip")
         );
         assert_eq!(
             nome("windows", BackendVariant::Cpu).as_deref(),
-            Some("llama-prism-b10709-9a9394a-bin-win-cpu-x64.zip")
+            Some("llama-prism-b12303-ba8becb-bin-win-cpu-x64.zip")
         );
         assert_eq!(
             nome("linux", BackendVariant::Vulkan).as_deref(),
-            Some("llama-prism-b10709-9a9394a-bin-ubuntu-vulkan-x64.tar.gz")
+            Some("llama-prism-b12303-ba8becb-bin-ubuntu-vulkan-x64.tar.gz")
         );
         assert_eq!(
             nome("linux", BackendVariant::Cpu).as_deref(),
-            Some("llama-prism-b10709-9a9394a-bin-ubuntu-x64.tar.gz")
+            Some("llama-prism-b12303-ba8becb-bin-ubuntu-x64.tar.gz")
         );
         assert_eq!(
             nome("linux", BackendVariant::Cuda128).as_deref(),
-            Some("llama-prism-b10709-9a9394a-bin-linux-cuda-12.8-x64.tar.gz")
+            Some("llama-prism-b12303-ba8becb-bin-linux-cuda-12.8-x64.tar.gz")
         );
         assert_eq!(
             nome("macos", BackendVariant::MacosArm64).as_deref(),
-            Some("llama-prism-b10709-9a9394a-bin-macos-arm64.tar.gz")
+            Some("llama-prism-b12303-ba8becb-bin-macos-arm64.tar.gz")
         );
         assert_eq!(
             crate::cudart_asset_name_for("windows", TAG, BackendVariant::Cuda13).as_deref(),
@@ -840,7 +845,7 @@ mod tests {
         );
         assert_eq!(
             crate::asset_url(REPOSITORY, TAG, "x.zip"),
-            "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b10709-9a9394a/x.zip"
+            "https://github.com/PrismML-Eng/llama.cpp/releases/download/prism-b12303-ba8becb/x.zip"
         );
     }
 
@@ -851,7 +856,7 @@ mod tests {
     fn the_pinned_cuda128_package_is_complete() {
         use BackendVariant::*;
         let f = pacote_fixado("linux", TAG, Cuda128).expect("pino do CUDA 12.8");
-        assert_eq!(f.bytes, 167_241_119);
+        assert_eq!(f.bytes, 234_887_128);
         assert!(f.exige_dispositivo_cuda);
         assert!(pacote_fixado("windows", TAG, Cuda128).is_none());
         assert!(pacote_fixado("linux", crate::PINNED_TAG, Cuda128).is_none());
@@ -882,14 +887,14 @@ mod tests {
             ["libcublas.so.12", "libcublasLt.so.12", "libcudart.so.12"]
         );
 
-        assert_eq!(download_bytes("linux", Cuda128), 762_542_805);
+        assert_eq!(download_bytes("linux", Cuda128), 830_188_814);
         assert!(
             f.pico_em_disco > f.bytes + f.bibliotecas.iter().map(|r| r.bytes).sum::<u64>(),
             "o pico inclui o que foi extraído, não só o download"
         );
-        assert_eq!(download_bytes("linux", Vulkan), 34_248_149);
-        assert_eq!(download_bytes("windows", Cuda13), 536_001_917);
-        assert_eq!(disk_bytes("linux", Cuda128), Some(1_074_957_745));
+        assert_eq!(download_bytes("linux", Vulkan), 34_019_667);
+        assert_eq!(download_bytes("windows", Cuda13), 615_431_111);
+        assert_eq!(disk_bytes("linux", Cuda128), Some(1_163_500_000));
         assert_eq!(disk_bytes("linux", Vulkan), None);
     }
 
@@ -1002,14 +1007,14 @@ mod tests {
         assert!(!st.state.installed);
         assert_eq!(st.preferred, Cuda128);
         assert_eq!(st.installed_variant, None);
-        assert_eq!(st.download_bytes, 762_542_805);
-        assert_eq!(st.disk_bytes, Some(1_074_957_745));
+        assert_eq!(st.download_bytes, 830_188_814);
+        assert_eq!(st.disk_bytes, Some(1_163_500_000));
 
         instala(d, Vulkan);
         let st = mgr.prism_status(&p, true);
         assert!(!st.state.installed, "PQ2_0 exige o CUDA");
         assert_eq!(st.installed_variant, Some(Vulkan));
-        assert_eq!(st.cuda_download_bytes, Some(762_542_805));
+        assert_eq!(st.cuda_download_bytes, Some(830_188_814));
         assert!(st.pq2 && !st.pq2_on_cpu);
 
         let st = mgr.prism_status(&p, false);
@@ -1428,7 +1433,7 @@ mod tests {
             std::fs::write(
                 &exe,
                 format!(
-                    "#!/bin/sh\ncase \"$1\" in\n--version) echo 'version: 0.1.0-dev (build 10709, commit 9a9394a)';;\n\
+                    "#!/bin/sh\ncase \"$1\" in\n--version) echo 'version: 0.1.0-dev (build 12303, commit ba8becb)';;\n\
                      *) printf '%b' '{lista}';;\nesac\n"
                 ),
             )
@@ -1648,7 +1653,7 @@ mod tests {
     }
 
     /// Teste live da instalação do CUDA 12.8 de ponta a ponta, com os
-    /// arquivos EXATOS fixados: baixa o tarball e os dois wheels (~727 MB),
+    /// arquivos EXATOS fixados: baixa o tarball e os dois wheels (~792 MB),
     /// confere os pinos, extrai só os membros, prova `--version` == 10709 e
     /// `--list-devices` com uma linha `CUDA<n>:`. Não carrega modelo.
     ///
@@ -1657,7 +1662,7 @@ mod tests {
     /// `libcuda.so.1`). `LR_LIVE_DIR` escolhe onde (padrão: o temp).
     #[cfg(target_os = "linux")]
     #[tokio::test]
-    #[ignore = "rede + GPU NVIDIA: baixa ~727 MB e cria um contexto CUDA"]
+    #[ignore = "rede + GPU NVIDIA: baixa ~792 MB e cria um contexto CUDA"]
     async fn live_linux_prism_cuda_installs_and_lists_the_gpu() {
         let base = std::env::var_os("LR_LIVE_DIR")
             .map(PathBuf::from)

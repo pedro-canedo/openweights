@@ -16,10 +16,11 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
 /// `GGML_TYPE_COUNT` do llama.cpp oficial que o app fixa (`lr_runtime::PINNED_TAG`,
-/// b10441): qualquer tensor com tipo igual ou acima disto é desconhecido para
+/// b12977): qualquer tensor com tipo igual ou acima disto é desconhecido para
 /// aquele binário e faz o carregamento falhar com "unknown type". Acompanha o
-/// pino — ao promover a tag, conferir `ggml/include/ggml.h` da release.
-pub const GGML_TYPE_COUNT_STOCK: u32 = 43;
+/// pino — ao promover a tag, conferir `ggml/include/ggml.h` da release. Era 43
+/// na b10441; a v1.x acrescentou `GGML_TYPE_F8_E4M3 = 43`.
+pub const GGML_TYPE_COUNT_STOCK: u32 = 44;
 /// Tipos privados do fork da PrismML (branch `prism`): ternário de 2 bits
 /// com Hadamard e ternário empacotado de ~1,75 bit, os dois do Bonsai 2.
 pub const GGML_TYPE_PQ2_0: u32 = 142;

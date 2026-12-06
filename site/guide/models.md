@@ -179,7 +179,7 @@ Tuning and optimization work the same way: a measurement runs a llama.cpp
 binary against the file, so for a Bonsai model they run the PrismML one.
 
 On Linux with an NVIDIA card, a `PQ2_0` file gets the fork's **CUDA 12.8**
-build (about 727 MB to download, about 1 GB on disk): the fork's Vulkan build
+build (about 792 MB to download, about 1.1 GB on disk): the fork's Vulkan build
 runs that format on the CPU. The fork's release does not bundle NVIDIA's CUDA
 runtime and cuBLAS, so the app downloads them from NVIDIA's own packages on
 PyPI, pinned by size and checksum, and keeps only the three libraries and

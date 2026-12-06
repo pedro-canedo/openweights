@@ -87,8 +87,8 @@ lento, mas roda. Veja a
 Arquivos `PTQ1_0` e `PQ2_0` só carregam no fork da PrismML do llama.cpp. O app
 instala esse motor junto com o download; se mesmo assim ele faltar, o chat e o
 cartão do modelo mostram um botão **Instalar motor PrismML** com o tamanho do
-download para a sua máquina — uns 30 MB na versão Vulkan, cerca de 511 MB no
-CUDA 13.3 do Windows, cerca de 727 MB (cerca de 1 GB no disco) no CUDA 12.8 do
+download para a sua máquina — uns 30 MB na versão Vulkan, cerca de 587 MB no
+CUDA 13.3 do Windows, cerca de 792 MB (cerca de 1,1 GB no disco) no CUDA 12.8 do
 Linux com placa NVIDIA —, de uma release fixada no GitHub, conferida
 executando o binário. O motor troca
 sozinho ao escolher o modelo e volta no seguinte; a faixa do Servidor Local diz

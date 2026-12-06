@@ -136,6 +136,11 @@ pub enum SpecType {
     NgramMod,
     /// n-grama com cache em arquivo.
     NgramCache,
+    /// Rascunho paralelo DFlash2 (v1.1 do llama.cpp, a do Inkling 2). No fim
+    /// da lista de propósito: a ordem é a chave de perfis já medidos.
+    DraftDflash2,
+    /// Rascunho LiliCorr (v1.1 do llama.cpp).
+    DraftLilicorr,
 }
 
 impl SpecType {
@@ -155,6 +160,8 @@ impl SpecType {
             SpecType::NgramMapK4v => "ngram-map-k4v",
             SpecType::NgramMod => "ngram-mod",
             SpecType::NgramCache => "ngram-cache",
+            SpecType::DraftDflash2 => "draft-dflash2",
+            SpecType::DraftLilicorr => "draft-lilicorr",
         }
     }
 }

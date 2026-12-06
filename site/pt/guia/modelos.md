@@ -182,7 +182,7 @@ O ajuste e a otimização seguem a mesma regra: medir é rodar um binário do
 llama.cpp contra o arquivo, então num Bonsai eles rodam o da PrismML.
 
 No Linux com placa NVIDIA, um arquivo `PQ2_0` ganha a versão **CUDA 12.8** do
-fork (cerca de 727 MB de download, cerca de 1 GB no disco): a versão Vulkan do
+fork (cerca de 792 MB de download, cerca de 1,1 GB no disco): a versão Vulkan do
 fork roda esse formato na CPU. A release do fork não traz o CUDA runtime nem o
 cuBLAS da NVIDIA, então o app os baixa dos pacotes da própria NVIDIA no PyPI,
 fixados por tamanho e checksum, e guarda ao lado do motor só as três

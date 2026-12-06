@@ -192,7 +192,7 @@ function QuantRow({
 /**
  * O que um Bonsai 2 leva junto do download: o motor da PrismML, com o
  * tamanho da variante que ESTA máquina vai instalar (no Linux com NVIDIA, a
- * versão CUDA de ~727 MB; no Vulkan, ~33 MB). E, onde o PQ2_0 rodaria na
+ * versão CUDA de ~792 MB; no Vulkan, ~33 MB). E, onde o PQ2_0 rodaria na
  * CPU, a sugestão do PTQ1_0 — antes de baixar, que é quando ela serve.
  */
 function PrismQuantNote({ artifactName }: { artifactName: string }) {

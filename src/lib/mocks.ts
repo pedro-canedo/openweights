@@ -29,7 +29,7 @@ let motorInstalado = !(globalThis as { __owInstalacaoNova?: boolean }).__owInsta
 
 export async function runtimeStatus(): Promise<RuntimeState> {
   return {
-    tag: "b10441",
+    tag: "b12977",
     variant: "cuda13",
     installed: motorInstalado,
     serverExe: "C:/fake/llama-server.exe",
@@ -47,10 +47,10 @@ export async function ensureRuntime(): Promise<RuntimeState> {
 let prismInstalado = false;
 export async function prismStatus(): Promise<PrismStatus> {
   return {
-    tag: "prism-b10709-9a9394a",
+    tag: "prism-b12303-ba8becb",
     variant: "cuda13",
     installed: prismInstalado,
-    serverExe: prismInstalado ? "C:/fake/runtimes/prism-b10709-9a9394a/cuda-13.3/llama-server.exe" : null,
+    serverExe: prismInstalado ? "C:/fake/runtimes/prism-b12303-ba8becb/cuda-13.3/llama-server.exe" : null,
     rpcReady: false,
     rpcExe: null,
     preferred: "cuda13",
@@ -73,17 +73,17 @@ export async function ensurePrism(): Promise<RuntimeState> {
 export async function runtimeCheck(): Promise<EngineCheck> {
   await delay(600);
   return {
-    expectedTag: "b10441",
+    expectedTag: "b12977",
     expectedVariant: "cuda13",
     verdict: "ready",
     detail: null,
     reportedBuild: 10441,
     probeMs: 780,
     active: {
-      tag: "b10441",
+      tag: "b12977",
       variant: "cuda13",
-      variantDir: "cuda-13.3",
-      dir: "C:/fake/runtimes/b10441/cuda-13.3",
+      variantDir: "cuda-13.5",
+      dir: "C:/fake/runtimes/b12977/cuda-13.5",
       sizeBytes: 1_820_000_000,
       hasServer: true,
       hasRpc: true,
@@ -407,7 +407,7 @@ export async function clusterStatus(): Promise<ClusterSnapshot> {
   return {
     instanceId: "mock",
     hostname: "Dev-PC",
-    llamaTag: "b10441",
+    llamaTag: "b12977",
     rpcReady: true,
     deviceId: "CUDA0",
     advertisedBytes: 12 * 2 ** 30 * 0.75,
@@ -420,7 +420,7 @@ export async function clusterStatus(): Promise<ClusterSnapshot> {
         gpuName: "Apple GPU",
         deviceId: "MTL0",
         advertisedBytes: 18 * 2 ** 30 * 0.75,
-        llamaTag: "b10441",
+        llamaTag: "b12977",
         ip: "192.168.1.8",
         controlPort: 17890,
         tagOk: true,

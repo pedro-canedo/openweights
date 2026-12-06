@@ -327,7 +327,7 @@ function mockCatalog(): FlagCatalog {
     ...extra,
   });
   return {
-    tag: "b10441",
+    tag: "b12977",
     variant: "cuda13",
     degraded: false,
     flags: [

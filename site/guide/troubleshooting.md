@@ -86,7 +86,7 @@ See the [configuration reference](/integrations/configuration).
 installs that engine together with the download; if it is missing anyway, the
 chat and the model card show an **Install PrismML engine** button with the
 download size for your machine — around 30 MB for the Vulkan build, about
-511 MB for CUDA 13.3 on Windows, about 727 MB (about 1 GB on disk) for
+587 MB for CUDA 13.3 on Windows, about 792 MB (about 1.1 GB on disk) for
 CUDA 12.8 on Linux with an NVIDIA card — from a pinned GitHub release,
 verified by running the binary. The
 engine switches automatically when you pick the model and switches back on the

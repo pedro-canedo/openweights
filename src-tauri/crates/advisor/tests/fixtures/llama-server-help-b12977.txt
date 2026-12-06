@@ -73,26 +73,17 @@
 --no-host                               bypass host buffer allowing extra buffers to be used
                                         (env: LLAMA_ARG_NO_HOST)
 -ctk,  --cache-type-k TYPE              KV cache data type for K
-                                        allowed values: f32, f16, bf16, q8_0, q4_0, q4_1, iq4_nl, q5_0, q5_1
+                                        allowed values: f32, f16, bf16, f8_e4m3, q8_0, q4_0, q4_1, iq4_nl,
+                                        q5_0, q5_1
                                         (default: f16)
                                         (env: LLAMA_ARG_CACHE_TYPE_K)
 -ctv,  --cache-type-v TYPE              KV cache data type for V
-                                        allowed values: f32, f16, bf16, q8_0, q4_0, q4_1, iq4_nl, q5_0, q5_1
+                                        allowed values: f32, f16, bf16, f8_e4m3, q8_0, q4_0, q4_1, iq4_nl,
+                                        q5_0, q5_1
                                         (default: f16)
                                         (env: LLAMA_ARG_CACHE_TYPE_V)
--dt,   --defrag-thold N                 KV cache defragmentation threshold (DEPRECATED)
-                                        (env: LLAMA_ARG_DEFRAG_THOLD)
 --rpc SERVERS                           comma-separated list of RPC servers (host:port)
                                         (env: LLAMA_ARG_RPC)
---mlock                                 DEPRECATED in favor of `--load-mode`: force system to keep model in
-                                        RAM rather than swapping or compressing
-                                        (env: LLAMA_ARG_MLOCK)
---mmap, --no-mmap                       DEPRECATED in favor of `--load-mode`: whether to memory-map model. (if
-                                        mmap disabled, slower load but may reduce pageouts if not using mlock)
-                                        (env: LLAMA_ARG_MMAP)
--dio,  --direct-io, -ndio, --no-direct-io
-                                        DEPRECATED in favor of `--load-mode`: use DirectIO if available
-                                        (env: LLAMA_ARG_DIO)
 -lm,   --load-mode MODE                 model loading mode (default: auto)
                                         - auto: mmap, unless a device does not support it
                                         - none: no special loading mode
@@ -105,6 +96,13 @@
                                         - dio: use DirectIO if available
                                         
                                         (env: LLAMA_ARG_LOAD_MODE)
+-lzm,  --lazy-mode MODE                 on-demand reading of certain tensors, for example per-layer embeddings
+                                        (default: auto)
+                                        - on: read the rows of such tensors from disk on demand instead of
+                                        keeping them resident (requires mmap)
+                                        - auto: on, but only for tensors larger than 4 GiB
+                                        - off: always keep them resident
+                                        (env: LLAMA_ARG_LAZY_MODE)
 --numa TYPE                             attempt optimizations that help on some NUMA systems
                                         - distribute: spread execution evenly over all nodes
                                         - isolate: only spawn threads on CPUs on the node that execution
@@ -127,6 +125,17 @@
 -ncmoe, --n-cpu-moe N                   keep the Mixture of Experts (MoE) weights of the first N layers in the
                                         CPU
                                         (env: LLAMA_ARG_N_CPU_MOE)
+--moe-cache-mib N                       GPU cache size in MiB for the MoE experts kept in the CPU. with
+                                        multiple GPUs, it is split among them like the layers (--tensor-split)
+                                        (default: 0, disabled)
+                                        (env: LLAMA_ARG_MOE_CACHE_MIB)
+--moe-cache-cpu-share F                 share of the MoE cache misses that the CPU computes from the host
+                                        experts instead of uploading them to the GPU once the cache is full,
+                                        from 0 to 1 (default: 0.00)
+                                        (env: LLAMA_ARG_MOE_CACHE_CPU_SHARE)
+-ncffn, --n-cpu-ffn N                   keep the dense FFN weights of the first N layers in the CPU
+                                        (dense models; for MoE expert weights use --n-cpu-moe)
+                                        (env: LLAMA_ARG_N_CPU_FFN)
 -ngl,  --gpu-layers, --n-gpu-layers N   max. number of layers to store in VRAM, either an exact number,
                                         'auto', or 'all' (default: auto)
                                         (env: LLAMA_ARG_N_GPU_LAYERS)
@@ -173,6 +182,11 @@
                                         layer range to apply the control vector(s) to, start and end inclusive
 -m,    --model FNAME                    model path to load
                                         (env: LLAMA_ARG_MODEL)
+--ple, --shard FNAME,...                extra GGUF shards for the model, comma separated; may be given more
+                                        than once
+                                        paths may live anywhere, including on different drives; --ple is an
+                                        alias for --shard
+                                        (env: LLAMA_ARG_SHARD)
 -mu,   --model-url MODEL_URL            model download url (default: unused)
                                         (env: LLAMA_ARG_MODEL_URL)
 -dr,   --docker-repo [<repo>/]<model>[:quant]
@@ -199,6 +213,9 @@
 --log-disable                           Log disable
 --log-file FNAME                        Log to file
                                         (env: LLAMA_ARG_LOG_FILE)
+--log-jsonl, --no-log-jsonl             Log as JSONL (one JSON object per line) to stdout, this also disables
+                                        colored logging (default: disabled)
+                                        (env: LLAMA_ARG_LOG_JSONL)
 --log-colors [on|off|auto]              Set colored logging ('on', 'off', or 'auto', default: 'auto')
                                         'auto' enables colors when output is to a terminal
                                         (env: LLAMA_ARG_LOG_COLORS)
@@ -223,12 +240,14 @@
                                         (env: LLAMA_ARG_LOG_TIMESTAMPS)
 --spec-draft-type-k, -ctkd, --cache-type-k-draft TYPE
                                         KV cache data type for K for the draft model
-                                        allowed values: f32, f16, bf16, q8_0, q4_0, q4_1, iq4_nl, q5_0, q5_1
+                                        allowed values: f32, f16, bf16, f8_e4m3, q8_0, q4_0, q4_1, iq4_nl,
+                                        q5_0, q5_1
                                         (default: f16)
                                         (env: LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_K)
 --spec-draft-type-v, -ctvd, --cache-type-v-draft TYPE
                                         KV cache data type for V for the draft model
-                                        allowed values: f32, f16, bf16, q8_0, q4_0, q4_1, iq4_nl, q5_0, q5_1
+                                        allowed values: f32, f16, bf16, f8_e4m3, q8_0, q4_0, q4_1, iq4_nl,
+                                        q5_0, q5_1
                                         (default: f16)
                                         (env: LLAMA_ARG_SPEC_DRAFT_CACHE_TYPE_V)
 
@@ -246,18 +265,24 @@
 --ignore-eos                            ignore end of stream token and continue generating (implies
                                         --logit-bias EOS-inf)
 --temp, --temperature N                 temperature (default: 0.80)
+                                        (env: LLAMA_ARG_TEMPERATURE)
 --top-k N                               top-k sampling (default: 40, 0 = disabled)
                                         (env: LLAMA_ARG_TOP_K)
 --top-p N                               top-p sampling (default: 0.95, 1.0 = disabled)
+                                        (env: LLAMA_ARG_TOP_P)
 --min-p N                               min-p sampling (default: 0.05, 0.0 = disabled)
+                                        (env: LLAMA_ARG_MIN_P)
 --top-nsigma, --top-n-sigma N           top-n-sigma sampling (default: -1.00, -1.0 = disabled)
 --xtc-probability N                     xtc probability (default: 0.00, 0.0 = disabled)
 --xtc-threshold N                       xtc threshold (default: 0.10, 1.0 = disabled)
 --typical, --typical-p N                locally typical sampling, parameter p (default: 1.00, 1.0 = disabled)
 --repeat-last-n N                       last n tokens to consider for penalize (default: 64, 0 = disabled)
 --repeat-penalty N                      penalize repeat sequence of tokens (default: 1.00, 1.0 = disabled)
+                                        (env: LLAMA_ARG_REPEAT_PENALTY)
 --presence-penalty N                    repeat alpha presence penalty (default: 0.00, 0.0 = disabled)
+                                        (env: LLAMA_ARG_PRESENCE_PENALTY)
 --frequency-penalty N                   repeat alpha frequency penalty (default: 0.00, 0.0 = disabled)
+                                        (env: LLAMA_ARG_FREQUENCY_PENALTY)
 --dry-multiplier N                      set DRY sampling multiplier (default: 0.00, 0.0 = disabled)
 --dry-base N                            set DRY sampling base value (default: 1.75)
 --dry-allowed-length N                  set allowed length for DRY sampling (default: 2)
@@ -285,13 +310,10 @@
                                         dir)
 --grammar-file FNAME                    file to read grammar from
 -j,    --json-schema SCHEMA             JSON schema to constrain generations (https://json-schema.org/), e.g.
-                                        `{}` for any JSON object
-                                        For schemas w/ external $refs, use --grammar +
-                                        example/json_schema_to_grammar.py instead
+                                        `{"type": "object"}` for any JSON object
 -jf,   --json-schema-file FILE          File containing a JSON schema to constrain generations
-                                        (https://json-schema.org/), e.g. `{}` for any JSON object
-                                        For schemas w/ external $refs, use --grammar +
-                                        example/json_schema_to_grammar.py instead
+                                        (https://json-schema.org/), e.g. `{"type": "object"}` for any JSON
+                                        object
 -bs,   --backend-sampling               enable backend sampling (experimental) (default: disabled)
                                         (env: LLAMA_ARG_BACKEND_SAMPLING)
 
@@ -343,6 +365,15 @@
 --spec-draft-n-min N                    minimum number of draft tokens to use for speculative decoding
                                         (default: 0)
                                         (env: LLAMA_ARG_SPEC_DRAFT_N_MIN)
+--spec-draft-n-ubatch N                 physical maximum batch size of the draft context, use a smaller value
+                                        to spare VRAM (default: 0 - same as --n-ubatch)
+                                        (env: LLAMA_ARG_SPEC_DRAFT_N_UBATCH)
+--spec-synth-len L                      target mean synthetic acceptance length, including the target token
+                                        (benchmarking only)
+                                        (env: LLAMA_ARG_SPEC_SYNTH_LEN)
+--spec-synth-rates P0,P1,...            comma-separated unconditional per-position synthetic acceptance
+                                        probabilities (benchmarking only)
+                                        (env: LLAMA_ARG_SPEC_SYNTH_RATES)
 --spec-draft-p-split, --draft-p-split P
                                         speculative decoding split probability (default: 0.10)
                                         (env: LLAMA_ARG_SPEC_DRAFT_P_SPLIT)
@@ -351,9 +382,14 @@
 --spec-draft-backend-sampling, --no-spec-draft-backend-sampling
                                         offload draft sampling to the backend (default: enabled)
                                         (env: LLAMA_ARG_SPEC_DRAFT_BACKEND_SAMPLING)
+--spec-draft-sampling {greedy,probabilistic}
+                                        how the draft is sampled: greedy takes its argmax, probabilistic
+                                        samples it and has the target verify by rejection sampling (default:
+                                        greedy)
+                                        (env: LLAMA_ARG_SPEC_DRAFT_SAMPLING)
 --spec-draft-device, -devd, --device-draft <dev1,dev2,..>
                                         comma-separated list of devices to use for offloading the draft model
-                                        (none = don't offload)
+                                        (none = don't offload, default: follows --device)
                                         use --list-devices to see a list of available devices
 --spec-draft-ngl, -ngld, --gpu-layers-draft, --n-gpu-layers-draft N
                                         max. number of draft model layers to store in VRAM, either an exact
@@ -362,7 +398,7 @@
 --spec-draft-model, -md, --model-draft FNAME
                                         draft model for speculative decoding (default: unused)
                                         (env: LLAMA_ARG_SPEC_DRAFT_MODEL)
---spec-type none,draft-simple,draft-eagle3,draft-mtp,draft-dflash,draft-dspark,ngram-simple,ngram-map-k,ngram-map-k4v,ngram-mod,ngram-cache
+--spec-type none,draft-simple,draft-eagle3,draft-mtp,draft-dflash,draft-dspark,draft-dflash2,draft-lilicorr,ngram-simple,ngram-map-k,ngram-map-k4v,ngram-mod,ngram-cache
                                         comma-separated list of types of speculative decoding to use (default:
                                         none)
                                         
@@ -407,6 +443,10 @@
                                         generation)
 -lcd,  --lookup-cache-dynamic FNAME     path to dynamic lookup cache to use for lookup decoding (updated by
                                         generation)
+--kv-unified-per-slot N                 context limit per parallel slot (default: unset, behavior unchanged).
+                                        when set without -c/--ctx-size, the shared KV pool is sized to
+                                        n_parallel*N
+                                        (env: LLAMA_ARG_KV_UNIFIED_PER_SLOT)
 -ctxcp, --ctx-checkpoints, --swa-checkpoints N
                                         max number of context checkpoints to create per slot (default:
                                         32)[(more info)](https://github.com/ggml-org/llama.cpp/pull/15293)
@@ -414,8 +454,8 @@
 -cms,  --checkpoint-min-step N          minimum spacing between context checkpoints in tokens (default: 8192,
                                         0 = no minimum)
                                         (env: LLAMA_ARG_CHECKPOINT_MIN_SPACING_NT)
--cram, --cache-ram N                    set the maximum cache size in MiB (default: 8192, -1 - no limit, 0 -
-                                        disable)[(more
+-cram, --cache-ram N                    set the maximum cache size in MiB (default: 8192, 0 for decision
+                                        models, -1 - no limit, 0 - disable)[(more
                                         info)](https://github.com/ggml-org/llama.cpp/pull/16391)
                                         (env: LLAMA_ARG_CACHE_RAM)
 -kvu,  --kv-unified, -no-kvu, --no-kv-unified
@@ -454,6 +494,10 @@
 --mmproj-offload, --no-mmproj-offload   whether to enable GPU offloading for multimodal projector (default:
                                         enabled)
                                         (env: LLAMA_ARG_MMPROJ_OFFLOAD)
+-mmdev, --mmproj-device DEVICE          device to use for multimodal projector (none = don't offload, default:
+                                        follows --device)
+                                        use --list-devices to see a list of available devices
+                                        (env: MTMD_BACKEND_DEVICE)
 --image-min-tokens N                    minimum number of tokens each image can take, only used by vision
                                         models with dynamic resolution (default: read from model)
                                         (env: LLAMA_ARG_IMAGE_MIN_TOKENS)
@@ -463,24 +507,33 @@
 --mtmd-batch-max-tokens N               maximum number of image tokens per batch when encoding images
                                         (default: 1024)
                                         (env: LLAMA_ARG_MTMD_BATCH_MAX_TOKENS)
+--video-fps N                           target video frame rate (default: 4.0)
+                                        (env: LLAMA_ARG_VIDEO_FPS)
+--video-timestamp-interval N            interval in milliseconds between text timestamps (default: 5000)
+                                        (env: LLAMA_ARG_VIDEO_TIMESTAMP_INTERVAL)
+--video-ffmpeg-dir DIR                  path to the directory containing ffmpeg and ffprobe (default: search
+                                        in PATH)
+                                        (env: LLAMA_ARG_VIDEO_FFMPEG_DIR)
 -a,    --alias STRING                   set model name aliases, comma-separated (to be used by API)
                                         (env: LLAMA_ARG_ALIAS)
 --tags STRING                           set model tags, comma-separated (informational, not used for routing)
                                         (env: LLAMA_ARG_TAGS)
 --embd-normalize N                      normalisation for embeddings (default: 2) (-1=none, 0=max absolute
                                         int16, 1=taxicab, 2=euclidean, >2=p-norm)
---host HOST                             ip address to listen, or bind to an UNIX socket if the address ends
-                                        with .sock (default: 127.0.0.1)
+--host HOST                             IP addresses to listen on, comma-separated, or UNIX socket paths
+                                        ending in .sock; with multiple TCP addresses, :: binds IPv6 only;
+                                        overlapping addresses result in undefined behavior (default:
+                                        127.0.0.1)
                                         (env: LLAMA_ARG_HOST)
---port PORT                             port to listen (default: 8080)
+--port PORT                             port to listen (default: 9931)
                                         (env: LLAMA_ARG_PORT)
 --reuse-port                            allow multiple sockets to bind to the same port (default: disabled)
                                         (env: LLAMA_ARG_REUSE_PORT)
 --path PATH                             path to serve static files from (default: )
                                         (env: LLAMA_ARG_STATIC_PATH)
 --cors-origins ORIGINS                  comma-separated list of allowed origins for CORS (default: *)
-                                        if set to special value 'localhost', reflect the Origin header only if
-                                        it is localhost
+                                        if set to special value 'localhost', only allow same-origin requests
+                                        (e.g. the built-in UI)
                                         (env: LLAMA_ARG_CORS_ORIGINS)
 --cors-methods METHODS                  comma-separated list of allowed methods for CORS (default: GET, POST,
                                         DELETE, OPTIONS)
@@ -502,14 +555,23 @@
                                         JSON file that provides default UI settings (overrides UI defaults)
                                         (env: LLAMA_ARG_UI_CONFIG_FILE)
 --ui-mcp-proxy, --webui-mcp-proxy, --no-ui-mcp-proxy, --no-webui-mcp-proxy
-                                        experimental: whether to enable MCP CORS proxy - do not enable in
-                                        untrusted environments (default: disabled)
+                                        experimental: whether to enable MCP CORS proxy, for Llama Chat to
+                                        reach public MCP servers without CORS headers; local and private
+                                        addresses are refused unless --ui-mcp-proxy-allow-private-urls is set
+                                        - do not enable in untrusted environments (default: disabled)
+                                        note: for security reasons, this will limit --cors-origins to
+                                        localhost by default
                                         (env: LLAMA_ARG_UI_MCP_PROXY)
+--ui-mcp-proxy-allow-private-urls       allow the MCP CORS proxy to reach local or private addresses (e.g. MCP
+                                        servers on localhost or LAN) - anyone who can reach the proxy can then
+                                        reach your local network (default: disabled, only public addresses)
+                                        note: only has effect with --ui-mcp-proxy
+                                        (env: LLAMA_ARG_UI_MCP_PROXY_ALLOW_PRIVATE_URLS)
 --tools TOOL1,TOOL2,...                 experimental: whether to enable built-in tools for AI agents - do not
                                         enable in untrusted environments (default: no tools)
                                         specify "all" to enable all tools
                                         available tools: read_file, file_glob_search, grep_search,
-                                        exec_shell_command, write_file, edit_file, get_datetime, get_info
+                                        exec_shell_command, write_file, edit_file, get_info
                                         note: for security reasons, this will limit --cors-origins to
                                         localhost by default
                                         (env: LLAMA_ARG_TOOLS)
@@ -524,6 +586,9 @@
                                         auth and a trusted host key are required
                                         
                                         (env: LLAMA_ARG_TOOLS_RUNTIME)
+--allow-unauthenticated-tools           allow server tools, MCP servers or MCP proxy on a non-loopback address
+                                        without an API key - only for trusted networks (default: disabled)
+                                        (env: LLAMA_ARG_ALLOW_UNAUTHENTICATED_TOOLS)
 --mcp-servers-config PATH               experimental: path to JSON file with MCP server definitions
                                         (Cursor-compatible format) - do not enable in untrusted environments
                                         (default: none)
@@ -541,8 +606,20 @@
                                         note: for security reasons, this will limit --cors-origins to
                                         localhost by default
                                         (env: LLAMA_ARG_AGENT)
---ui,  --webui, --no-ui, --no-webui     whether to enable the Web UI (default: enabled)
+--ui-agent                              enable agent mode in Llama Chat with nothing enabled on the server:
+                                        the tools that run in the browser and MCP servers the browser reaches
+                                        itself, no server tools and no MCP proxy (default: disabled)
+                                        note: not needed with --agent, --tools or --ui-mcp-proxy, they enable
+                                        agent mode in Llama Chat too
+                                        (env: LLAMA_ARG_UI_AGENT)
+--ui,  --webui, --no-ui, --no-webui     whether to enable Llama Chat, the built-in chat app (default: enabled)
                                         (env: LLAMA_ARG_UI)
+--connect                               (experimental) open a peer-to-peer tunnel for server using
+                                        llama-connect (default: disabled)
+                                        (env: LLAMA_ARG_CONNECT)
+--connect-code CODE                     manually specify a 40-character code for --connect (default: generate
+                                        a new one for each run)
+                                        (env: LLAMA_ARG_CONNECT_CODE)
 --embedding, --embeddings               restrict to only support embedding use case; use only with dedicated
                                         embedding models (default: disabled)
                                         (env: LLAMA_ARG_EMBEDDINGS)
@@ -580,8 +657,12 @@
 --slots, --no-slots                     expose slots monitoring endpoint (default: enabled)
                                         (env: LLAMA_ARG_ENDPOINT_SLOTS)
 --slot-save-path PATH                   path to save slot kv cache (default: disabled)
+                                        (env: LLAMA_ARG_SLOT_SAVE_PATH)
 --media-path PATH                       directory for loading local media files; files can be accessed via
                                         file:// URLs using relative paths (default: disabled)
+--media-allow-private-urls              allow http(s) media URLs (e.g. image_url) that point to local or
+                                        private addresses (default: disabled, only public addresses)
+                                        (env: LLAMA_ARG_MEDIA_ALLOW_PRIVATE_URLS)
 --models-dir PATH                       directory containing models for the router server (default: disabled)
                                         (env: LLAMA_ARG_MODELS_DIR)
 --models-preset PATH                    path to INI file containing model presets for the router server
@@ -590,6 +671,9 @@
 --models-max N                          for router server, maximum number of models to load simultaneously
                                         (default: 4, 0 = unlimited)
                                         (env: LLAMA_ARG_MODELS_MAX)
+--models-memory-margin N                for router server, MiB of device memory to keep free per device,
+                                        unload LRU models until a new one fits (default: 0, 0 = disabled)
+                                        (env: LLAMA_ARG_MODELS_MEMORY_MARGIN)
 --models-autoload, --no-models-autoload
                                         for router server, whether to automatically load models (default:
                                         enabled)
@@ -620,7 +704,7 @@
                                         (env: LLAMA_ARG_THINK_BUDGET_MESSAGE)
 --reasoning-preserve, --no-reasoning-preserve
                                         preserve reasoning trace in the full history, not just the last
-                                        assistant message (default: template default)
+                                        assistant message (default: enabled)
                                         compatible with certain templates having 'supports_preserve_reasoning'
                                         capability
                                         example:
@@ -680,6 +764,10 @@
                                         (default: -1; -1 = disabled)
 --log-prompts-dir PATH                  Log prompts to directory (auto-created if not present; only used for
                                         debugging, default: disabled)
+--tts-lang FNAME                        language (ISO 639-1) for audio generation
+                                        see docs/multimodal/tts.md for per-model usage notes
+--tts-voice VOICE                       voice for audio generation (model-dependent)
+                                        see docs/multimodal/tts.md for per-model usage notes
 --embd-gemma-default                    use default EmbeddingGemma model (note: can download weights from the
                                         internet)
 --fim-qwen-1.5b-default                 use default Qwen 2.5 Coder 1.5B (note: can download weights from the

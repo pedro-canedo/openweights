@@ -348,11 +348,11 @@ mod tests {
         assert_eq!(swa.infer_kind(), lr_types::flags::FlagKind::Bool);
     }
 
-    /// A fixture completa, capturada do binário oficial do b10441. Se o pin
+    /// A fixture completa, capturada do binário oficial do b12977. Se o pin
     /// de release mudar, recapture-a e deixe este teste avisar o que mudou.
     #[test]
     fn the_pinned_build_help_parses_whole() {
-        let texto = include_str!("../tests/fixtures/llama-server-help-b10441.txt");
+        let texto = include_str!("../tests/fixtures/llama-server-help-b12977.txt");
         let flags = parse_help(texto);
         assert!(
             flags.len() >= 150,
@@ -371,12 +371,22 @@ mod tests {
             "jinja",
             "chat-template",
             "webui",
+            "load-mode",
+            "models-memory-margin",
         ] {
             assert!(
                 flags
                     .iter()
                     .any(|f| f.key == chave || f.aliases.iter().any(|a| a == chave)),
                 "flag {chave} sumiu do parse"
+            );
+        }
+        // Removidas na v1.x (eram obsoletas desde a b10441): o catálogo as
+        // guarda só como apelido de busca do `load-mode`.
+        for removida in ["mlock", "no-mmap", "defrag-thold"] {
+            assert!(
+                !flags.iter().any(|f| f.key == removida),
+                "{removida} voltou ao --help"
             );
         }
         // Nenhuma chave vazia ou com traço sobrando.

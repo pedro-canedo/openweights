@@ -189,7 +189,8 @@ pub fn variant_of_dir(dir: &Path) -> Option<BackendVariant> {
 /// O caminho inverso de [`crate::runtime_dir`]: nome da pasta → variante.
 fn variante_do_nome(nome: &str) -> Option<BackendVariant> {
     Some(match nome {
-        "cuda-13.3" => BackendVariant::Cuda13,
+        // 13.5 na homologada desde a b12977; 13.3 nas antigas e no Prism.
+        "cuda-13.5" | "cuda-13.3" => BackendVariant::Cuda13,
         "cuda-12.4" => BackendVariant::Cuda12,
         "cuda-12.8" => BackendVariant::Cuda128,
         "vulkan" => BackendVariant::Vulkan,
@@ -505,8 +506,12 @@ async fn latest_upstream() -> Option<String> {
     struct Release {
         tag_name: String,
     }
+    // Não é `releases/latest`: desde a v1.0.0 (nov/2026) o projeto marca
+    // como "latest" a release semver (`v1.1.1`), que não tem número de build
+    // — e o aviso de motor novo morria calado. As builds `bNNNNN` continuam
+    // saindo várias vezes por dia; a mais nova delas é a que interessa.
     let resp = http
-        .get("https://api.github.com/repos/ggml-org/llama.cpp/releases/latest")
+        .get("https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=20")
         .header(reqwest::header::ACCEPT, "application/vnd.github+json")
         .timeout(UPSTREAM_TIMEOUT)
         .send()
@@ -515,8 +520,17 @@ async fn latest_upstream() -> Option<String> {
     if !resp.status().is_success() {
         return None;
     }
-    let release: Release = resp.json().await.ok()?;
-    tag_number(&release.tag_name).map(|_| release.tag_name)
+    let releases: Vec<Release> = resp.json().await.ok()?;
+    mais_nova_build(releases.into_iter().map(|r| r.tag_name))
+}
+
+/// A build `bNNNNN` de maior número numa lista de tags — as semver (`v1.1.1`)
+/// e qualquer outra coisa ficam de fora.
+fn mais_nova_build(tags: impl IntoIterator<Item = String>) -> Option<String> {
+    tags.into_iter()
+        .filter_map(|t| tag_number(&t).map(|n| (n, t)))
+        .max_by_key(|(n, _)| *n)
+        .map(|(_, t)| t)
 }
 
 /// A leitura do que foi encontrado — separada da coleta porque é ela que a
@@ -751,6 +765,13 @@ mod tests {
             None
         );
         assert_eq!(parse_reported_build(""), None);
+    }
+
+    #[test]
+    fn upstream_ignora_as_tags_semver() {
+        let tags = ["v1.1.1", "b13037", "b13036", "v1.1.0", "b12977"].map(String::from);
+        assert_eq!(mais_nova_build(tags).as_deref(), Some("b13037"));
+        assert_eq!(mais_nova_build(["v1.1.1".to_string()]), None);
     }
 
     #[test]

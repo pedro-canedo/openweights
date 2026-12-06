@@ -40,7 +40,14 @@ pub fn official_identity(profile: &HardwareProfile) -> RuntimeIdentity {
     RuntimeIdentity {
         source: EngineSource::Official,
         revision: crate::PINNED_TAG.into(),
-        backend: backend_name(crate::select_variant(profile)).into(),
+        backend: match crate::select_variant(profile) {
+            // A homologada leva o CUDA 13 da própria build (13.5 desde a
+            // b12977); o `backend_name` fixo é o do fork, que segue no 13.3.
+            BackendVariant::Cuda13 => {
+                crate::variant_dir_name(crate::PINNED_TAG, BackendVariant::Cuda13)
+            }
+            v => backend_name(v).into(),
+        },
         platform: profile.os.clone(),
     }
 }

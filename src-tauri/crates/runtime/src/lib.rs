@@ -1,10 +1,11 @@
 //! Gerência dos runtimes llama.cpp: escolhe a variante certa para a máquina,
 //! baixa da release pinada do GitHub, verifica e extrai.
 //!
-//! Fatos (verificados em ago/2026):
+//! Fatos (verificados em ago/2026, revistos em dez/2026 na b12977):
 //! - Releases por build: tag `bNNNNN`, várias por dia — usamos uma tag PINADA
 //!   e testada, promovida manualmente.
-//! - Assets: `llama-<tag>-bin-win-{cpu|cuda-12.4|cuda-13.3|vulkan|...}-x64.zip`;
+//! - Assets: `llama-<tag>-bin-win-{cpu|cuda-12.4|cuda-13.5|vulkan|...}-x64.zip`
+//!   (o pacote CUDA 13 era o 13.3 até a b10441 — ver [`cuda13_version`]);
 //!   Linux: `llama-<tag>-bin-ubuntu-{x64|vulkan-x64}.tar.gz` — a release
 //!   pinada não publica CUDA para Linux, então lá as placas vão pelo Vulkan;
 //!   macOS: `llama-<tag>-bin-macos-{arm64|x64}.tar.gz`.
@@ -39,7 +40,7 @@ pub use manager::{RuntimeError, RuntimeEvent, RuntimeManager, RuntimeState};
 
 /// Tag da release do llama.cpp homologada para esta versão do app.
 /// Atualizada manualmente após testes de contrato (ver plano, risco nº 2).
-pub const PINNED_TAG: &str = "b10441";
+pub const PINNED_TAG: &str = "b12977";
 
 /// Repositório de onde vêm os binários oficiais.
 pub const OFFICIAL_REPO: &str = "ggml-org/llama.cpp";
@@ -47,7 +48,8 @@ pub const OFFICIAL_REPO: &str = "ggml-org/llama.cpp";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum BackendVariant {
-    /// CUDA 13.3 — NVIDIA Turing+ (CC >= 7.5) com driver >= 580.
+    /// CUDA 13.x (13.5 na homologada, 13.3 nas builds antigas e no fork da
+    /// PrismML) — NVIDIA Turing+ (CC >= 7.5) com driver >= 580.
     Cuda13,
     /// CUDA 12.4 — NVIDIA com driver >= 527.41 (inclui Maxwell/Pascal).
     Cuda12,
@@ -96,7 +98,7 @@ pub(crate) fn driver_major(v: &str) -> Option<u32> {
 }
 
 /// O pacote CUDA que a placa NVIDIA aguenta, pelo driver e pela compute
-/// capability: driver >= 580 e Turing+ (CC >= 7.5) levam o 13.3; driver >=
+/// capability: driver >= 580 e Turing+ (CC >= 7.5) levam o 13.x; driver >=
 /// 527.41, o 12.4. `None` = driver velho demais para qualquer um dos dois.
 fn cuda_variant(gpu: &GpuInfo) -> Option<BackendVariant> {
     let driver = gpu
@@ -131,7 +133,7 @@ pub fn cuda13_capable(profile: &HardwareProfile) -> bool {
 
 /// Decide a melhor variante para o hardware detectado.
 ///
-/// Ladder: NVIDIA (driver >= 580 e CC >= 7.5) → cuda-13.3; NVIDIA (driver >=
+/// Ladder: NVIDIA (driver >= 580 e CC >= 7.5) → cuda-13.x; NVIDIA (driver >=
 /// 527.41) → cuda-12.4; AMD/Intel dedicada ou integrada → vulkan; sem GPU →
 /// cpu. No macOS a arquitetura decide. No Linux, qualquer placa → vulkan: a
 /// release pinada só publica CPU e Vulkan para Linux, e o Vulkan cobre as
@@ -172,8 +174,9 @@ pub fn asset_name(tag: &str, variant: BackendVariant) -> Option<String> {
 /// [`asset_name`] para um sistema explícito — os nomes de cada plataforma
 /// ficam testáveis em qualquer uma.
 pub fn asset_name_for(os: &str, tag: &str, variant: BackendVariant) -> Option<String> {
+    let cuda13 = format!("win-cuda-{}-x64.zip", cuda13_version(tag));
     let sufixo = match (os, variant) {
-        ("windows", BackendVariant::Cuda13) => "win-cuda-13.3-x64.zip",
+        ("windows", BackendVariant::Cuda13) => cuda13.as_str(),
         ("windows", BackendVariant::Cuda12) => "win-cuda-12.4-x64.zip",
         ("windows", BackendVariant::Vulkan) => "win-vulkan-x64.zip",
         ("windows", BackendVariant::Cpu) => "win-cpu-x64.zip",
@@ -198,11 +201,11 @@ pub fn cudart_asset_name(tag: &str, variant: BackendVariant) -> Option<String> {
 
 /// [`cudart_asset_name`] para um sistema explícito.
 pub fn cudart_asset_name_for(os: &str, tag: &str, variant: BackendVariant) -> Option<String> {
-    let _ = tag;
     match (os, variant) {
-        ("windows", BackendVariant::Cuda13) => {
-            Some("cudart-llama-bin-win-cuda-13.3-x64.zip".to_string())
-        }
+        ("windows", BackendVariant::Cuda13) => Some(format!(
+            "cudart-llama-bin-win-cuda-{}-x64.zip",
+            cuda13_version(tag)
+        )),
         ("windows", BackendVariant::Cuda12) => {
             Some("cudart-llama-bin-win-cuda-12.4-x64.zip".to_string())
         }
@@ -249,18 +252,49 @@ pub fn exe_name(stem: &str) -> &'static str {
     Box::leak(full.into_boxed_str())
 }
 
+/// Primeira build oficial homologada cujo pacote CUDA 13 é o 13.5. As de
+/// antes (a b10441, que segue instalada em muita máquina) e o fork da
+/// PrismML (`prism-b10709-…`) publicam o 13.3.
+const CUDA13_5_DESDE: u64 = 12977;
+
+/// A versão do pacote CUDA 13 de uma tag, pelo número da build: `"13.5"`
+/// da [`CUDA13_5_DESDE`] em diante, `"13.3"` antes. Decide o nome do asset,
+/// o do cudart e o da pasta — uma pasta `cuda-13.3` já instalada continua
+/// sendo reconhecida como [`BackendVariant::Cuda13`].
+///
+/// O limiar de driver não muda: o 13.5 roda em driver >= 580 pela
+/// compatibilidade de versão menor do CUDA 13.x, como o 13.3 rodava.
+pub fn cuda13_version(tag: &str) -> &'static str {
+    // O fork da PrismML segue publicando o 13.3, mesmo com a base dele já
+    // passando da b12977 numa homologação futura.
+    if check::is_prism_tag(tag) {
+        return "13.3";
+    }
+    match check::build_number(tag) {
+        Some(n) if n >= CUDA13_5_DESDE => "13.5",
+        _ => "13.3",
+    }
+}
+
+/// Nome da pasta de uma variante dentro de `runtimes/<tag>/`.
+pub fn variant_dir_name(tag: &str, variant: BackendVariant) -> String {
+    match variant {
+        BackendVariant::Cuda13 => format!("cuda-{}", cuda13_version(tag)),
+        BackendVariant::Cuda12 => "cuda-12.4".into(),
+        BackendVariant::Cuda128 => "cuda-12.8".into(),
+        BackendVariant::Vulkan => "vulkan".into(),
+        BackendVariant::Cpu => "cpu".into(),
+        BackendVariant::MacosArm64 => "macos-arm64".into(),
+        BackendVariant::MacosX64 => "macos-x64".into(),
+    }
+}
+
 /// Diretório onde os runtimes ficam instalados: `<data_dir>/runtimes/<tag>/<variante>`.
 pub fn runtime_dir(data_dir: &std::path::Path, tag: &str, variant: BackendVariant) -> PathBuf {
-    let v = match variant {
-        BackendVariant::Cuda13 => "cuda-13.3",
-        BackendVariant::Cuda12 => "cuda-12.4",
-        BackendVariant::Cuda128 => "cuda-12.8",
-        BackendVariant::Vulkan => "vulkan",
-        BackendVariant::Cpu => "cpu",
-        BackendVariant::MacosArm64 => "macos-arm64",
-        BackendVariant::MacosX64 => "macos-x64",
-    };
-    data_dir.join("runtimes").join(tag).join(v)
+    data_dir
+        .join("runtimes")
+        .join(tag)
+        .join(variant_dir_name(tag, variant))
 }
 
 /// A pasta ao lado da de uma variante onde um pacote conferido espera a
@@ -359,6 +393,29 @@ mod tests {
         p.os = "macos".into();
         p.arch = "aarch64".into();
         assert_eq!(select_variant(&p), BackendVariant::MacosArm64);
+    }
+
+    #[test]
+    fn cuda13_segue_a_build() {
+        // A homologada publica 13.5; a b10441 instalada e o Prism, 13.3.
+        assert_eq!(cuda13_version("b12977"), "13.5");
+        assert_eq!(cuda13_version("b10441"), "13.3");
+        assert_eq!(cuda13_version(prism::TAG), "13.3");
+        assert_eq!(
+            asset_name_for("windows", "b12977", BackendVariant::Cuda13).as_deref(),
+            Some("llama-b12977-bin-win-cuda-13.5-x64.zip")
+        );
+        assert_eq!(
+            cudart_asset_name_for("windows", "b12977", BackendVariant::Cuda13).as_deref(),
+            Some("cudart-llama-bin-win-cuda-13.5-x64.zip")
+        );
+        let d = std::path::Path::new("/d");
+        let novo = runtime_dir(d, "b12977", BackendVariant::Cuda13);
+        let antigo = runtime_dir(d, "b10441", BackendVariant::Cuda13);
+        assert!(novo.ends_with("b12977/cuda-13.5"));
+        assert!(antigo.ends_with("b10441/cuda-13.3"));
+        assert_eq!(check::variant_of_dir(&novo), Some(BackendVariant::Cuda13));
+        assert_eq!(check::variant_of_dir(&antigo), Some(BackendVariant::Cuda13));
     }
 
     #[test]

@@ -193,7 +193,7 @@ function PrismRow() {
                 ? `${formatBytes(snap.progress.receivedBytes)} / ${formatBytes(snap.progress.totalBytes)}`
                 : t("models.prismInstalling")}
             </span>
-            {/* Um PQ2_0 baixado por engano leva 727 MB de motor junto: dá para desistir. */}
+            {/* Um PQ2_0 baixado por engano leva 792 MB de motor junto: dá para desistir. */}
             <button
               type="button"
               onClick={() => void cancelarPrism()}

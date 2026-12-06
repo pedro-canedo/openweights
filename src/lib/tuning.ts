@@ -24,7 +24,9 @@ export type SpecType =
   | "ngramMapK"
   | "ngramMapK4v"
   | "ngramMod"
-  | "ngramCache";
+  | "ngramCache"
+  | "draftDflash2"
+  | "draftLilicorr";
 
 /** Quando carregar o projetor de visão. Ausente = sob demanda. */
 export type VisionMode = "off" | "onDemand" | "always";
