@@ -85,7 +85,7 @@ jobs:
           # (`macos-13`) está em fim de vida e ficou uma hora na fila no
           # primeiro ensaio — um lançamento não pode depender de máquina que
           # talvez não venha. O Apple Silicon compila as duas fatias e junta.
-          - os: macos-14
+          - os: macos-15
             target: universal-apple-darwin
             rustup: aarch64-apple-darwin,x86_64-apple-darwin
             nome: macOS (universal)

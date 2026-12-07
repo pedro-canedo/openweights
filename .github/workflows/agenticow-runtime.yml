@@ -33,7 +33,7 @@ jobs:
         include:
           - { os: ubuntu-22.04, target: linux-x64, ext: tar.gz }
           - { os: windows-2022, target: win32-x64, ext: zip }
-          - { os: macos-14, target: darwin-arm64, ext: tar.gz }
+          - { os: macos-15, target: darwin-arm64, ext: tar.gz }
           # Mac Intel: o único runner Intel que resta; se não houver, o app
           # diz que o AgenticOw não está disponível nesta máquina.
           - { os: macos-15-intel, target: darwin-x64, ext: tar.gz, optional: true }

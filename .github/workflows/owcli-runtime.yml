@@ -44,7 +44,7 @@ jobs:
           # O sandbox do Windows depende do que a conta do runner pode: a
           # fumaça dele avisa, não barra.
           - { os: windows-2022, target: win32-x64, rust: x86_64-pc-windows-msvc, ext: zip, sandbox: tentar }
-          - { os: macos-14, target: darwin-arm64, rust: aarch64-apple-darwin, ext: tar.gz, sandbox: exigir }
+          - { os: macos-15, target: darwin-arm64, rust: aarch64-apple-darwin, ext: tar.gz, sandbox: exigir }
           # Mac Intel: o único runner Intel que resta; se faltar, o app diz que
           # o OwCLI não está disponível nesta máquina.
           - { os: macos-15-intel, target: darwin-x64, rust: x86_64-apple-darwin, ext: tar.gz, sandbox: exigir, optional: true }
