@@ -4,6 +4,7 @@
 
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { Button } from "../ui/Button";
 import { confirmar } from "../ui/Dialog";
 import { toast } from "../ui/Toast";
@@ -16,7 +17,7 @@ import {
   type ConteudoDoArquivo,
 } from "../../lib/configuracao";
 
-function motivo(t: (k: string, o?: Record<string, unknown>) => string, e: unknown): string {
+function motivo(t: TFunction, e: unknown): string {
   const texto = e instanceof Error ? e.message : String(e);
   if (texto.startsWith("invalid-json")) return t("settings.backup.errInvalid");
   if (texto === "not-openweights") return t("settings.backup.errNotOw");
