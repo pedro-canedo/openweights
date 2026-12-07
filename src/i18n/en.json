@@ -1910,6 +1910,11 @@
       "extracting": "Extracting…",
       "checking": "Testing the agent on this machine…",
       "installed": "Done."
+    },
+    "repair": {
+      "reopened": "OwCLI didn't start because another process was using its databases. The databases are intact, and the session was opened again.",
+      "quarantined_one": "OwCLI didn't start: the database {{files}} was damaged. It was set aside (with \".danificado\" in its name), and the session was opened again with a new one.",
+      "quarantined_other": "OwCLI didn't start: {{count}} databases were damaged ({{files}}). They were set aside (with \".danificado\" in their names), and the session was opened again with new ones."
     }
   },
   "palette": {

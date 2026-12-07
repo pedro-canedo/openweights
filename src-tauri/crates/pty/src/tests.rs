@@ -100,6 +100,9 @@ fn le_a_saida_e_os_sinais_de_titulo_e_atencao() {
         })
     ));
     assert!(texto(&trava(&blocos)).contains("ola"));
+    // O app lê por aqui por que um programa saiu na abertura.
+    assert!(g.texto(id).unwrap().contains("ola"));
+    assert_eq!(g.texto(SessaoId::MAX), None);
 
     let r = g.listar().into_iter().find(|r| r.id == id).unwrap();
     assert_eq!(

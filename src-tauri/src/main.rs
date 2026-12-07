@@ -23,6 +23,7 @@ mod gpu_lease;
 mod janela;
 mod logs;
 mod optimization;
+mod owcli_casa;
 mod owcli_historico;
 mod owcli_projetos;
 mod serve_stats;
@@ -263,6 +264,7 @@ fn main() {
             commands_owcli::owcli_terminal_ativar,
             commands_owcli::owcli_terminal_desativar,
             commands_owcli::owcli_historico,
+            commands_owcli::owcli_reparar,
             commands_owcli::owcli_modelos,
             commands_owcli::owcli_renomear,
             commands_owcli::owcli_arquivar,

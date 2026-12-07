@@ -172,6 +172,23 @@ test("o agente abre pelo diálogo com aprovação e sandbox escolhidos", async (
   await expect(outra.getByLabel("O que ele pode fazer")).toHaveValue("workspace-write");
 });
 
+test("a sessão que morre na abertura com o banco ocupado é reaberta sozinha, igual", async ({ page }) => {
+  await page.evaluate(() => {
+    (globalThis as { __owcliBancoOcupado?: boolean }).__owcliBancoOcupado = true;
+  });
+  await page.getByRole("button", { name: "Abrir o agente OwCLI" }).click();
+  const dialogo = page.getByRole("dialog", { name: "Abrir o agente OwCLI" });
+  await dialogo.getByLabel("O que ele pode fazer").selectOption("read-only");
+  await dialogo.getByRole("button", { name: "Abrir", exact: true }).click();
+
+  await expect(page.getByText(/Os bancos estão íntegros, e a sessão foi aberta de novo/)).toBeVisible();
+  // A aba que morreu sai; a nova abre com as mesmas escolhas.
+  await expect(page.locator("[data-sessao]")).toHaveCount(1);
+  const tela = page.locator(".xterm-rows");
+  await expect(tela).toContainText("aprovação: on-request · sandbox: read-only");
+  await expect(tela).not.toContainText("local database");
+});
+
 test("sem modelo nenhum, o diálogo mostra de onde tirar um", async ({ page }) => {
   await page.addInitScript(() => {
     (window as { __owcliSemModelos?: boolean }).__owcliSemModelos = true;

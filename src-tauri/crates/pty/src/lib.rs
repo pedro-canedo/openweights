@@ -286,6 +286,15 @@ impl Gerente {
         true
     }
 
+    /// O que a sessão escreveu e o anel ainda guarda, como texto (bytes
+    /// inválidos em UTF-8 viram `�`). Serve para o app ler por que um
+    /// programa saiu logo na abertura. `None` se a sessão não existe.
+    pub fn texto(&self, id: SessaoId) -> Option<String> {
+        let sessao = self.sessao(id)?;
+        let saida = trava(&sessao.saida);
+        Some(String::from_utf8_lossy(&saida.anel.desde(None).dados).into_owned())
+    }
+
     /// Solta o destino (a tela saiu): o programa segue sem esperar ninguém.
     pub fn desanexar(&self, id: SessaoId) {
         if let Some(sessao) = self.sessao(id) {

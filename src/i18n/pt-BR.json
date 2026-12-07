@@ -1910,6 +1910,11 @@
       "extracting": "Extraindo…",
       "checking": "Testando o agente nesta máquina…",
       "installed": "Pronto."
+    },
+    "repair": {
+      "reopened": "O OwCLI não abriu porque outro processo estava usando os bancos dele. Os bancos estão íntegros, e a sessão foi aberta de novo.",
+      "quarantined_one": "O OwCLI não abriu: o banco {{files}} estava danificado. Ele foi guardado à parte (com \".danificado\" no nome), e a sessão foi aberta de novo com um novo.",
+      "quarantined_other": "O OwCLI não abriu: {{count}} bancos estavam danificados ({{files}}). Foram guardados à parte (com \".danificado\" no nome), e a sessão foi aberta de novo com bancos novos."
     }
   },
   "palette": {

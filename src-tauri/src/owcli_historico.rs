@@ -61,6 +61,9 @@ struct Sessao {
 
 impl Sessao {
     async fn abrir(programa: &Path, args: &[&str], casa: &Path) -> Result<Self, String> {
+        // A vez de abrir os bancos da casa, até o `initialize` responder (ver
+        // `owcli_casa`): subir junto com a TUI de uma aba nova derrubava a aba.
+        let _vez = crate::owcli_casa::abertura().await;
         let mut cmd = tokio::process::Command::new(programa);
         cmd.args(args)
             .env("OWCLI_HOME", casa)
@@ -77,8 +80,6 @@ impl Sessao {
             saida,
             proximo: 1,
         };
-        // A resposta do `initialize` (id 0) chega antes da do primeiro pedido;
-        // `pedir` a ignora, ou devolve o erro dela.
         s.enviar(&[
             json!({
                 "jsonrpc": "2.0",
@@ -93,6 +94,8 @@ impl Sessao {
             json!({ "jsonrpc": "2.0", "method": "initialized" }),
         ])
         .await?;
+        // Com a resposta do `initialize`, os bancos já estão abertos.
+        s.esperar(0).await?;
         Ok(s)
     }
 
@@ -118,6 +121,12 @@ impl Sessao {
         self.proximo += 1;
         self.enviar(&[json!({ "jsonrpc": "2.0", "id": id, "method": metodo, "params": params })])
             .await?;
+        self.esperar(id).await
+    }
+
+    /// O `result` da resposta `id`, pulando notificações e respostas a
+    /// pedidos anteriores; o erro de qualquer resposta para tudo.
+    async fn esperar(&mut self, id: u64) -> Result<Value, String> {
         loop {
             let Some(linha) = self
                 .saida

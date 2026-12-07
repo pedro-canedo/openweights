@@ -160,11 +160,25 @@ export interface InstalacaoDoAgente {
   erro: string | null;
 }
 
+/** Espelho do `owcli_casa::Reparo`: os bancos da casa do OwCLI conferidos. */
+export interface ReparoDoOwcli {
+  integros: string[];
+  /** Danificados de verdade, renomeados para `<nome>.danificado-<data>`. */
+  quarentena: string[];
+  /** Não deu para conferir ou mover: ficaram como estavam. */
+  falhas: string[];
+}
+
 interface Backend {
   listar(): Promise<SessaoTerminal[]>;
   abrirShell(pasta: string | null, colunas: number, linhas: number): Promise<number>;
   abrirOwcli(opcoes: OpcoesOwcli, colunas: number, linhas: number): Promise<number>;
   historico(): Promise<SessaoPassada[]>;
+  /**
+   * A aba `id` saiu na abertura: se foi por erro nos bancos da casa, confere
+   * e repara. `null` quando a saída não fala de banco.
+   */
+  reparar(id: number): Promise<ReparoDoOwcli | null>;
   statusDoAgente(): Promise<EstadoDoAgente>;
   /** Baixa, confere e instala o runtime do agente. Rejeita com o motivo. */
   instalarAgente(): Promise<EstadoDoAgente>;
@@ -596,6 +610,7 @@ function aplicarAviso(id: number, aviso: Aviso) {
       v?.term.write(
         `\r\n\x1b[2m[${i18n.t("owcli.exited", { code: aviso.codigo ?? "?" })}]\x1b[0m\r\n`,
       );
+      if (lancadas.has(id)) void talvezReparar(id);
       // A conversa que acabou já está gravada: entra no histórico.
       if (estado.sessoes.find((s) => s.id === id)?.tipo.kind === "owCli") {
         void carregarHistorico();
@@ -666,10 +681,49 @@ export function novoShell(pasta: string | null = null): Promise<number | null> {
  * pasta avulsa nova). A lista de conversas é relida logo: a que se continua
  * sobe para o topo sem esperar a sessão acabar.
  */
-export async function novoOwcli(opcoes: OpcoesOwcli): Promise<number | null> {
+export async function novoOwcli(
+  opcoes: OpcoesOwcli,
+  reaberta = false,
+): Promise<number | null> {
   const id = await abrirSessao(() => backend.abrirOwcli(opcoes, 100, 30));
-  if (id != null) void carregarHistorico();
+  if (id != null) {
+    lancadas.set(id, { opcoes, em: Date.now(), reaberta });
+    void carregarHistorico();
+  }
   return id;
+}
+
+/** Como cada aba do agente foi aberta, para reabri-la igual. */
+const lancadas = new Map<number, { opcoes: OpcoesOwcli; em: number; reaberta: boolean }>();
+
+/** Uma saída depois disto já não é "falhou ao abrir". */
+const JANELA_DA_ABERTURA_MS = 30_000;
+
+/**
+ * A aba do agente que morre na abertura com "local database appears to be
+ * damaged": o backend confere os bancos da casa (põe em quarentena só o que
+ * está danificado de verdade) e a aba é reaberta igual, uma vez só — se
+ * falhar de novo, fica a mensagem do OwCLI na tela, e o aviso diz o que foi
+ * feito.
+ */
+async function talvezReparar(id: number) {
+  const lancada = lancadas.get(id);
+  lancadas.delete(id);
+  if (!lancada || lancada.reaberta || Date.now() - lancada.em > JANELA_DA_ABERTURA_MS) return;
+  const reparo = await backend.reparar(id).catch(() => null);
+  if (!reparo) return;
+  const nova = await novoOwcli(lancada.opcoes, true);
+  if (nova == null) return;
+  // A aba morta sai: a nova ocupa o lugar dela.
+  void fechar(id);
+  const mensagem =
+    reparo.quarentena.length > 0
+      ? i18n.t("owcli.repair.quarantined", {
+          count: reparo.quarentena.length,
+          files: reparo.quarentena.join(", "),
+        })
+      : i18n.t("owcli.repair.reopened");
+  toast({ message: mensagem, duration: 10000 });
 }
 
 /** Continua uma conversa gravada, na pasta dela, com o modo recomendado. */
@@ -941,6 +995,7 @@ const backendTauri: Backend = {
   abrirOwcli: (opcoes, colunas, linhas) =>
     invoke<number>("terminal_abrir_owcli", { pedido: { ...opcoes, colunas, linhas } }),
   historico: () => invoke<SessaoPassada[]>("owcli_historico"),
+  reparar: (sessao) => invoke<ReparoDoOwcli | null>("owcli_reparar", { sessao }),
   statusDoAgente: () => invoke<EstadoDoAgente>("owcli_status"),
   instalarAgente: () => invoke<EstadoDoAgente>("owcli_instalar"),
   aoInstalar: (f) => listen<EventoDoRuntime>("owcli-runtime", f),
@@ -1179,11 +1234,32 @@ function backendSimulado(): Backend {
       const s = nova("OwCLI", { kind: "owCli" }, pasta);
       s.conversa = opcoes.retomar ?? null;
       s.modelo = opcoes.modelo ?? null;
+      // `__owcliBancoOcupado`: a próxima aba morre na abertura como o OwCLI
+      // quando outro processo segura os bancos da casa.
+      const g = globalThis as { __owcliBancoOcupado?: boolean };
+      if (g.__owcliBancoOcupado) {
+        g.__owcliBancoOcupado = false;
+        emitir(s, "Codex couldn't start because its local database appears to be damaged.\r\n");
+        const id = s.resumo.id;
+        window.setTimeout(() => {
+          s.resumo.viva = false;
+          s.resumo.codigoSaida = 1;
+          aviso?.(id, { kind: "saiu", codigo: 1 });
+        }, 100);
+        return id;
+      }
       emitir(s, "\x1b[2m>_\x1b[0m \x1b[1mOwCLI\x1b[0m \x1b[2m(v0.157.1)\x1b[0m\r\n\r\n");
       if (opcoes.retomar) emitir(s, `retomando ${opcoes.retomar}\r\n`);
       emitir(s, `modelo: ${opcoes.modelo ?? "padrão"}\r\n`);
       emitir(s, `aprovação: ${opcoes.aprovacao} · sandbox: ${opcoes.sandbox}\r\n\r\n› `);
       return s.resumo.id;
+    },
+    async reparar(id) {
+      const s = sessoes.get(id);
+      if (!s || !s.saida.some((b) => new TextDecoder().decode(b).includes("local database"))) {
+        return null;
+      }
+      return { integros: ["state_5.sqlite", "memories_1.sqlite"], quarentena: [], falhas: [] };
     },
     historico: async () =>
       [...conversas].sort((a, b) => b.atualizadaEm - a.atualizadaEm).map((c) => ({ ...c })),

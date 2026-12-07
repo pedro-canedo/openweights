@@ -434,6 +434,9 @@ pub async fn terminal_abrir_owcli(
         pasta: pasta.clone(),
     };
     let args = argumentos_do_agente(retomar, modelo, &pasta, &aprovacao, &sandbox);
+    // Ninguém mais abre os bancos da casa enquanto esta aba os abre (ver
+    // `owcli_casa`): a vez fica com ela por uns segundos depois de subir.
+    let vez = crate::owcli_casa::abertura().await;
     let gerente = state.terminais.clone();
     let id = tauri::async_runtime::spawn_blocking(move || {
         gerente.abrir(lr_pty::Pedido {
@@ -467,6 +470,7 @@ pub async fn terminal_abrir_owcli(
             return Err(e);
         }
     };
+    crate::owcli_casa::soltar_depois(vez);
     lancamentos().insert(id, lancamento);
     Ok(id)
 }

@@ -87,6 +87,8 @@ lr_fetch = { path = "crates/fetch" }
 lr_ninerouter = { path = "crates/ninerouter" }
 lr_agenticow = { path = "crates/agenticow" }
 lr_pty = { path = "crates/pty" }
+# Conferir os bancos da casa do OwCLI (`owcli_casa`); a mesma versão do lr_store.
+rusqlite = { version = "0.40", features = ["bundled"] }
 lr_owgw = { path = "crates/owgw" }
 lr_owcli = { path = "crates/owcli" }
 lr_proc = { path = "crates/proc" }

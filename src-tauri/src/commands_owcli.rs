@@ -535,6 +535,33 @@ pub async fn owcli_modelos(app: AppHandle) -> Result<ModelosDoOwcli, String> {
     })
 }
 
+/// Uma aba do agente que saiu na abertura: se foi porque o OwCLI não
+/// conseguiu abrir os bancos da casa, confere cada um e põe em quarentena só
+/// o que está danificado (ver `owcli_casa`). `None` quando a saída da aba não
+/// fala de banco — aí não há o que reparar, e a tela não reabre nada.
+#[tauri::command]
+pub async fn owcli_reparar(
+    app: AppHandle,
+    sessao: lr_pty::SessaoId,
+) -> Result<Option<crate::owcli_casa::Reparo>, String> {
+    let state = app.state::<AppState>();
+    let Some(saida) = state.terminais.texto(sessao) else {
+        return Ok(None);
+    };
+    if !crate::owcli_casa::falhou_no_banco(&saida) {
+        return Ok(None);
+    }
+    let casa = casa(&app).ok_or("sem pasta pessoal")?;
+    // Com a vez da abertura: nenhum OwCLI do app abre os bancos enquanto
+    // eles são conferidos.
+    let _vez = crate::owcli_casa::abertura().await;
+    let reparo = tauri::async_runtime::spawn_blocking(move || crate::owcli_casa::reparar(&casa))
+        .await
+        .map_err(|e| e.to_string())?;
+    log::info!("OwCLI: bancos conferidos depois de uma abertura que falhou: {reparo:?}");
+    Ok(Some(reparo))
+}
+
 /// As conversas gravadas do OwCLI. Vazio quando ele não está instalado ou
 /// nunca foi usado — não é erro para a tela.
 #[tauri::command]
