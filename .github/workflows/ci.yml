@@ -29,7 +29,14 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      # Versão fixa: o `stable` flutuante trazia lint novo de clippy (que é
+      # erro aqui) no meio de um PR que não mexeu em nada relacionado. Subir é
+      # um commit próprio, junto com o do release.yml. A mínima suportada está
+      # em `rust-version` (src-tauri/Cargo.toml).
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+          components: clippy, rustfmt
 
       - uses: Swatinem/rust-cache@v2
         with:

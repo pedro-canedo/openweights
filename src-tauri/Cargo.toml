@@ -5,6 +5,8 @@ resolver = "2"
 [workspace.package]
 version = "0.28.0"
 edition = "2024"
+# A do Tauri 2.13. O CI compila numa versão fixa mais nova (ci.yml).
+rust-version = "1.92"
 license = "MIT"
 
 [workspace.dependencies]
@@ -36,6 +38,7 @@ lr_types = { path = "crates/types" }
 name = "openweights"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 description = "OpenWeights — rode LLMs localmente, sem conhecimento técnico"
 
@@ -95,14 +98,14 @@ lr_store = { path = "crates/store" }
 lr_cluster = { path = "crates/cluster" }
 
 [target.'cfg(windows)'.dependencies]
-webview2-com = "0.38"
+webview2-com = "0.39"
 
 # No Linux o Tauri empilha as webviews filhas numa GtkBox e ignora posição e
 # tamanho; a janela monta a sobreposição dela mesma (ver `janela.rs`). As
 # versões são as que o wry já traz — custo zero de lockfile.
 [target.'cfg(target_os = "linux")'.dependencies]
-gtk = "0.18"
-webkit2gtk = "2.0"
+gtk = "0.19"
+webkit2gtk = "3"
 # O seletor de pasta fala com o portal direto (ver `workspace.rs`): o
 # fallback do rfd roda o zenity com o ambiente do AppImage. Mesmas features
 # que o rfd já liga — custo zero de lockfile.

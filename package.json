@@ -26,9 +26,9 @@
     "bench:render": "node scripts/render-bench.mjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "~2.11",
-    "@tauri-apps/plugin-notification": "~2.3",
-    "@tauri-apps/plugin-opener": "^2",
+    "@tauri-apps/api": "~2.13",
+    "@tauri-apps/plugin-notification": "~2.8",
+    "@tauri-apps/plugin-opener": "~2.7",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/addon-unicode11": "^0.9.0",
     "@xterm/addon-web-links": "^0.12.0",
@@ -47,14 +47,14 @@
     "@axe-core/playwright": "^4.13.0",
     "@playwright/test": "^1.63.0",
     "@tailwindcss/vite": "^4",
-    "@tauri-apps/cli": "^2",
+    "@tauri-apps/cli": "~2.13",
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@vitejs/plugin-react": "^5",
+    "@vitejs/plugin-react": "^6.3.1",
     "tailwindcss": "^4",
     "typescript": "~5.9",
-    "vite": "^7",
+    "vite": "^8.4.1",
     "vitest": "^5.0.0"
   }
 }

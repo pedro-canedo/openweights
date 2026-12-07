@@ -11,7 +11,7 @@ tokio.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 win32job = "2"
-windows = { version = "0.61", features = [
+windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_System_JobObjects",
   "Win32_System_Threading",

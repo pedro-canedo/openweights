@@ -130,8 +130,10 @@ jobs:
           node-version: 22
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      # A mesma versão fixa do ci.yml.
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.98.1
           # `universal-apple-darwin` não é alvo de rustup: é a junção de dois.
           targets: ${{ matrix.rustup || matrix.target }}
 
