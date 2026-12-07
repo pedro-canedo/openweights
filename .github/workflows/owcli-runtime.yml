@@ -20,12 +20,12 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: owcli-runtime-6621daf3-v1
+  group: owcli-runtime-d304f940-v1
   cancel-in-progress: false
 env:
   OWCLI_REPOSITORY: pedro-canedo/owcli
-  OWCLI_REVISION: 6621daf3bcf54ec851cb38aa6e8db6764223b55f
-  OWCLI_TAG: owcli-runtime-6621daf3-v1
+  OWCLI_REVISION: d304f940ac07009f5b470399af0e5fbdb5079fe2
+  OWCLI_TAG: owcli-runtime-d304f940-v1
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   CARGO_NET_RETRY: "10"
@@ -98,7 +98,7 @@ jobs:
       # o rustup não tem nada a instalar quando o cargo roda dentro de codex-rs.
       - uses: dtolnay/rust-toolchain@master
         with:
-          toolchain: 1.95.0
+          toolchain: 1.99.1
           targets: ${{ matrix.rust }}
           components: clippy, rustfmt, rust-src
 
