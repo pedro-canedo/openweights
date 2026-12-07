@@ -1337,6 +1337,7 @@ function ItemConversa({
   const menu = useMenuDoItem();
   const quando = formatAgo(i18n.language, conversa.atualizadaEm * 1000, "short");
   const pasta = mostrarPasta && conversa.pasta && !pareceAvulsa(conversa.pasta);
+  const detalhe = pasta ? `${quando} · ${pastaCurta(conversa.pasta)}` : quando;
   return (
     <li
       onContextMenu={menu.abrirNoMouse}
@@ -1353,14 +1354,17 @@ function ItemConversa({
           }
         }}
         title={`${conversa.titulo}\n${t("owcli.resumeHint", { folder: conversa.pasta })}`}
-        aria-label={t("owcli.resume", { title: conversa.titulo })}
+        // O nome acessível contém o texto visível inteiro (WCAG 2.5.3): quem
+        // dita "clicar em <título> <data>" acha o botão.
+        aria-label={`${t("owcli.resume", { title: conversa.titulo })}, ${detalhe}`}
         className="flex min-w-0 flex-1 items-start gap-2.5 px-2 py-1.5 text-left"
       >
         <Icon name="history" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-dim" />
         <span className="min-w-0">
           <span className="block truncate text-[13px] text-ink">{conversa.titulo}</span>
+          {/* Sem o espaço, o texto do botão sai "títulohá 2 h" para o leitor de tela. */}{" "}
           <span className="block truncate text-[11px] text-dim">
-            {pasta ? `${quando} · ${pastaCurta(conversa.pasta)}` : quando}
+            {detalhe}
           </span>
         </span>
       </button>

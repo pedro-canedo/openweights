@@ -58,7 +58,7 @@
     "models": {
       "title": "Modelos do Servidor Local",
       "none": "Nenhum modelo carregado",
-      "open": "Modelos do Servidor Local (agora: {{model}})",
+      "open": "Modelos do Servidor Local, agora: {{model}}",
       "empty": "O Servidor Local não tem nenhum modelo para servir.",
       "loading": "Carregando…",
       "loaded": "Na memória",
@@ -926,7 +926,7 @@
     "modelLoading": "Procurando modelos que cabem aqui…",
     "modelNone": "Não consegui buscar sugestões agora. Em Descobrir você procura e escolhe um modelo.",
     "downloadAndChat": "Baixar e conversar",
-    "downloadAndChatOf": "Baixar {{name}} e conversar",
+    "downloadAndChatOf": "Baixar e conversar com {{name}}",
     "downloading": "Baixando {{name}}…",
     "downloadBackground": "Quando terminar, o Chat abre com ele. Se você fechar esta janela, o download continua: ele aparece no painel de downloads e o modelo fica em Meus Modelos.",
     "downloadFailed": "O download falhou.",

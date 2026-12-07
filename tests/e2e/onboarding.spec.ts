@@ -27,12 +27,12 @@ test("do computador ao primeiro modelo, em três passos", async ({ page }) => {
   await expect(dialogo).toContainText("Motor de IA pronto!");
 
   // Três sugestões, cada uma com a versão recomendada e o veredito.
-  const baixar = dialogo.getByRole("button", { name: /^Baixar .* e conversar$/ });
+  const baixar = dialogo.getByRole("button", { name: /^Baixar e conversar com / });
   await expect(baixar).toHaveCount(3);
   await expect(dialogo).toContainText("Qwen4 35B-A3B");
   await expect(dialogo).toContainText("UD-Q4_K_XL");
 
-  await dialogo.getByRole("button", { name: "Baixar Qwen4 35B-A3B e conversar" }).click();
+  await dialogo.getByRole("button", { name: "Baixar e conversar com Qwen4 35B-A3B" }).click();
   await expect(dialogo).toContainText("Baixando Qwen4 35B-A3B…");
   await expect(dialogo.getByRole("progressbar")).toBeVisible();
 
@@ -55,7 +55,7 @@ test("escolher em Descobrir fecha o primeiro uso e leva até lá", async ({ page
 test("o primeiro uso não tem violação séria de acessibilidade", async ({ page }) => {
   const dialogo = await instalacaoNova(page);
   await dialogo.getByRole("button", { name: "Instalar o motor" }).click();
-  await expect(dialogo.getByRole("button", { name: /^Baixar .* e conversar$/ })).toHaveCount(3);
+  await expect(dialogo.getByRole("button", { name: /^Baixar e conversar com / })).toHaveCount(3);
   const r = await new AxeBuilder({ page })
     .include('[role="dialog"]')
     .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])

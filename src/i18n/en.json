@@ -58,7 +58,7 @@
     "models": {
       "title": "Local Server models",
       "none": "No model loaded",
-      "open": "Local Server models (now: {{model}})",
+      "open": "Local Server models, now: {{model}}",
       "empty": "The Local Server has no model to serve.",
       "loading": "Loading…",
       "loaded": "In memory",
@@ -926,7 +926,7 @@
     "modelLoading": "Looking for models that fit here…",
     "modelNone": "I could not fetch suggestions right now. In Discover you can search and pick a model.",
     "downloadAndChat": "Download and chat",
-    "downloadAndChatOf": "Download {{name}} and chat",
+    "downloadAndChatOf": "Download and chat with {{name}}",
     "downloading": "Downloading {{name}}…",
     "downloadBackground": "When it finishes, Chat opens with it. If you close this window the download keeps going: it shows in the downloads panel and the model lands in My Models.",
     "downloadFailed": "The download failed.",

@@ -6,7 +6,7 @@ import { test, expect } from "@playwright/test";
 
 test("o modelo da barra de status abre os modelos do Servidor Local", async ({ page }) => {
   await page.goto("/");
-  const chip = page.getByRole("button", { name: /^Modelos do Servidor Local \(agora:/ });
+  const chip = page.getByRole("button", { name: /^Modelos do Servidor Local, agora:/ });
   await chip.click();
   const painel = page.getByRole("dialog", { name: "Modelos do Servidor Local" });
   await expect(painel).toBeVisible();
