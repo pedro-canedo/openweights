@@ -33,7 +33,7 @@ function Origem({ modelRef }: { modelRef: string }) {
   if (provider === "local") return null;
   return (
     <span className="shrink-0 rounded-md bg-panel2 px-1.5 py-0.5 text-[10px] text-dim">
-      {provider}
+      {provider === "strata" ? "Strata" : provider}
     </span>
   );
 }

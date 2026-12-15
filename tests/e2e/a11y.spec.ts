@@ -32,6 +32,35 @@ for (const tema of ["dark", "light"] as const) {
   });
 }
 
+for (const tema of ["dark", "light"] as const) {
+  test(`as telas do Strata não têm violação séria de acessibilidade (tema ${tema})`, async ({ page }) => {
+    await page.addInitScript((t) => {
+      localStorage.setItem("theme", t);
+      (globalThis as { __owStrata?: object }).__owStrata = { instalado: true, modelos: ["inkling-2-mini-sq-10"] };
+    }, tema);
+    await page.goto("/");
+    const achados: string[] = [];
+    const varrer = async (onde: string) => {
+      const r = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]).analyze();
+      for (const v of r.violations) {
+        if (v.impact !== "serious" && v.impact !== "critical") continue;
+        achados.push(`${onde}: ${v.id} em ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`);
+      }
+    };
+    await page.getByRole("button", { name: "Descobrir", exact: true }).click();
+    await page.getByRole("radio", { name: "Strata · gigantes" }).click();
+    await expect(page.getByRole("table", { name: /Tamanhos de/ })).toBeVisible();
+    await page.getByRole("row", { name: /SQ-15/ }).getByRole("button", { name: "Baixar e conversar" }).click();
+    await expect(page.getByRole("region", { name: "Antes de baixar" })).toBeVisible();
+    await varrer("Descobrir/Strata");
+    await page.evaluate(() => localStorage.removeItem("ow.discover.fonte"));
+    await page.getByRole("button", { name: "Configurações", exact: true }).click();
+    await expect(page.getByText("Pasta dos modelos")).toBeVisible();
+    await varrer("Configurações/Strata");
+    expect(achados).toEqual([]);
+  });
+}
+
 test("as ações de uma conversa são alcançáveis pelo teclado", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Chat", exact: true }).click();

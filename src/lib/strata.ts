@@ -8,6 +8,7 @@
 // A pessoa não vê "Control", "pack" nem "run config": vê "preparar o Strata"
 // (uma vez), "baixar o modelo" e "carregar o modelo".
 
+import i18next from "i18next";
 import { invoke, listen } from "./tauri";
 
 // ------------------------------------------------------------------ tipos ---
@@ -199,6 +200,8 @@ export interface StrataSnapshot {
   download: Andamento | null;
   /** O que está sendo baixado (para a tela saber qual cartão anima). */
   baixando: Pedido | null;
+  /** O id do modelo que "Baixar e conversar" pediu: o chat abre com ele. */
+  alvo: { familia: string; modelo: string; id: string } | null;
   servidor: ServidorView | null;
   erro: string | null;
 }
@@ -209,9 +212,44 @@ let snap: StrataSnapshot = {
   preparando: false,
   download: null,
   baixando: null,
+  alvo: null,
   servidor: null,
   erro: null,
 };
+
+/** Um download do Strata terminou bem; `id` é o do modelo, quando se sabe. */
+export type FimDoDownload = { id: string | null; familia: string; modelo: string };
+const aoTerminar = new Set<(f: FimDoDownload) => void>();
+
+/**
+ * Avisa quando um download do Strata termina bem, de qualquer tela — leva 10
+ * a 90 minutos, e ninguém fica olhando o Descobrir esse tempo todo.
+ */
+export function aoConcluirStrata(f: (fim: FimDoDownload) => void): () => void {
+  assinar();
+  aoTerminar.add(f);
+  return () => aoTerminar.delete(f);
+}
+
+function terminou(a: Andamento | null) {
+  const d = a ?? snap.download;
+  if (!a) {
+    // O acompanhamento parou sem o fim do job (ilegível ou sumiu).
+    if (snap.download?.running) {
+      mudar({ download: { ...snap.download, running: false, result: "lost" } });
+      mudar({ erro: i18next.t("strata.downloadLost") });
+    }
+  } else if (a.result === "installed") {
+    const alvo = snap.alvo;
+    const id = alvo && alvo.familia === a.family && alvo.modelo === a.model ? alvo.id : null;
+    for (const f of aoTerminar) f({ id, familia: a.family, modelo: a.model });
+  } else if (a.result !== "stopped") {
+    const detalhe = a.last_lines?.filter(Boolean).slice(-1)[0];
+    mudar({ erro: i18next.t("strata.downloadFailed", { motivo: detalhe || a.result || a.step }) });
+  }
+  if (d) mudar({ baixando: null, alvo: null });
+  void atualizarEstado();
+}
 const ouvintes = new Set<() => void>();
 let assinado = false;
 
@@ -224,12 +262,9 @@ function assinar() {
   if (assinado) return;
   assinado = true;
   void listen<EventoDePreparo>("strata://preparo", (ev) => mudar({ preparo: ev }));
-  void listen<Andamento>("strata://download", (a) => {
-    mudar({ download: a });
-    if (!a.running) {
-      mudar({ baixando: null });
-      void atualizarEstado();
-    }
+  void listen<Andamento | null>("strata://download", (a) => {
+    if (a) mudar({ download: a });
+    if (!a || !a.running) terminou(a);
   });
   void listen<ServidorView | null>("strata://servidor", (s) => mudar({ servidor: s }));
 }
@@ -272,24 +307,40 @@ export async function preparar(): Promise<boolean> {
 }
 
 /** "Baixar e conversar": prepara se preciso e começa o download. */
-export async function baixar(pedido: Pedido): Promise<boolean> {
-  mudar({ baixando: pedido, erro: null, download: null, preparando: true });
+export async function baixar(pedido: Pedido, id?: string): Promise<boolean> {
+  mudar({
+    baixando: pedido,
+    alvo: id ? { ...pedido, id } : null,
+    erro: null,
+    download: null,
+    preparando: true,
+  });
   try {
     await strataBaixar(pedido);
     mudar({ preparando: false });
     await atualizarEstado();
     return true;
   } catch (e) {
-    mudar({ baixando: null, preparando: false, erro: mensagem(e) });
+    mudar({ baixando: null, alvo: null, preparando: false, erro: mensagem(e) });
     return false;
   }
+}
+
+/**
+ * O que está baixando agora: o pedido desta sessão ou, depois de reabrir o
+ * app no meio de um download, o que o andamento do Strata diz.
+ */
+export function emAndamento(s: StrataSnapshot): Pedido | null {
+  if (s.baixando) return s.baixando;
+  if (s.download?.running) return { familia: s.download.family, modelo: s.download.model };
+  return null;
 }
 
 export async function cancelar(): Promise<void> {
   try {
     await strataCancelar();
   } finally {
-    mudar({ baixando: null });
+    mudar({ baixando: null, alvo: null });
     await atualizarEstado();
   }
 }

@@ -7,6 +7,7 @@ import { aplicarEscala, escalaGuardada } from "./lib/escala";
 import { decidirModoInicial, useModo } from "./lib/mode";
 import { navigate, onNavigate, type Screen } from "./lib/nav";
 import { aoConcluirDownload, iniciarDownloads } from "./lib/downloads";
+import { aoConcluirStrata } from "./lib/strata";
 import { notificarSemFoco } from "./lib/notificar";
 import { errorMessage } from "./lib/serverSession";
 import { useTema } from "./lib/tema";
@@ -75,6 +76,8 @@ export default function App() {
   // A primeira tela: Descobrir para quem ainda não tem modelo, o Chat para
   // quem já tem — a menos que a pessoa já tenha ido a algum lugar.
   const navegou = useRef(false);
+  const telaAtual = useRef(screen);
+  telaAtual.current = screen;
   const ir = (s: Screen) => {
     navegou.current = true;
     setScreen(s);
@@ -187,6 +190,28 @@ export default function App() {
       void notificarSemFoco("OpenWeights", message).catch(() => {});
     });
   }, [t]);
+
+  // O mesmo para o Strata. Quem pediu "Baixar e conversar" e ainda está no
+  // Descobrir vai direto ao chat; de outra tela, o aviso leva até lá.
+  useEffect(
+    () =>
+      aoConcluirStrata(({ id, familia, modelo }) => {
+        const message = t("strata.modelReady", { name: id ?? `${familia} ${modelo}` });
+        void notificarSemFoco("OpenWeights", message).catch(() => {});
+        if (id && telaAtual.current === "discover") {
+          navigate("chat", { chatModel: `strata:${id}` });
+          return;
+        }
+        toast({
+          message,
+          tone: "ok",
+          action: id
+            ? { label: t("discover.chat"), run: () => navigate("chat", { chatModel: `strata:${id}` }) }
+            : { label: t("nav.models"), run: () => navigate("models") },
+        });
+      }),
+    [t],
+  );
 
   // Os terminais do OwCLI avisam mesmo com a tela fechada ("precisa de
   // você" vira aviso do sistema) — o store liga os avisos logo no começo.

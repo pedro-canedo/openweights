@@ -135,7 +135,7 @@ export const providersConfigSet = (cfg: ProvidersConfig): Promise<void> =>
 
 export const providersList = (): Promise<ProviderView[]> =>
   isTauri ? invoke<ProviderView[]>("providers_list") : Promise.resolve(
-    (["local", "9router", "openrouter"] as const).map(id => ({ id, ready: false, reason: null, baseUrl: null })),
+    (["local", "9router", "openrouter", "strata"] as const).map(id => ({ id, ready: false, reason: null, baseUrl: null })),
   );
 
 export const providerEndpoint = (modelRef: string): Promise<ResolvedEndpoint> =>

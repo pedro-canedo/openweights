@@ -3,7 +3,8 @@
     "sourceHint": {
       "local": "Rode modelos no seu próprio hardware",
       "9router": "Conecte suas contas em um só lugar",
-      "openrouter": "Acesse modelos com uma única chave de API"
+      "openrouter": "Acesse modelos com uma única chave de API",
+      "strata": "Modelos MoE grandes nesta máquina, pela placa, RAM e SSD"
     },
     "settingsSubtitle": "Deixe o OpenWeights do seu jeito. Gerencie preferências, conta e motor local.",
     "engineDetails": "Versão do motor e detalhes da instalação",
@@ -1142,7 +1143,8 @@
     "name": {
       "local": "Máquina local (llama.cpp)",
       "9router": "9router",
-      "openrouter": "OpenRouter"
+      "openrouter": "OpenRouter",
+      "strata": "Strata (modelos gigantes)"
     },
     "openRouter": {
       "title": "OpenRouter",
@@ -2377,6 +2379,9 @@
     "address": "Endereço",
     "apiKey": "Chave",
     "modelName": "Modelo",
-    "serverKeyHint": "Só esta máquina alcança este endereço. A chave continua a mesma quando você troca de modelo."
+    "serverKeyHint": "Só esta máquina alcança este endereço. A chave continua a mesma quando você troca de modelo.",
+    "modelReady": "{{name}} está pronto no Strata.",
+    "downloadFailed": "O download do Strata não terminou: {{motivo}}",
+    "downloadLost": "O Strata parou de informar o andamento do download. Abra Meus Modelos para ver se ele chegou."
   }
 }

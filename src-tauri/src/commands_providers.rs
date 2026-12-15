@@ -67,20 +67,34 @@ pub async fn providers_config_set(
     state: State<'_, AppState>,
     json: String,
 ) -> CmdResult<()> {
-    let mut cfg = serde_json::from_str::<ProvidersConfig>(&json)
+    serde_json::from_str::<ProvidersConfig>(&json)
         .map_err(|e| format!("configuração de provedores inválida: {e}"))?;
-    // O bloco do Strata é das Configurações (e do próprio backend: chave,
-    // último modelo), não da tela de Fontes, que manda só OpenRouter e
-    // 9router. Sem isto, salvar lá zerava a chave e religava a atualização.
-    cfg.strata = load_config(&state).strata;
-    state
-        .store
-        .set_setting(SETTING, &cfg.to_json())
-        .map_err(err_str)?;
+    let json = com_o_strata_gravado(&json, &load_config(&state).strata)?;
+    state.store.set_setting(SETTING, &json).map_err(err_str)?;
     // A chave do OpenRouter é a credencial do Jev: mudou, o proxy tem de
     // saber (subir, descer ou trocar de cliente).
     crate::commands_jev::sincronizar_shim(&app, &state).await;
     Ok(())
+}
+
+/// O JSON da tela de Fontes com o bloco `strata` que já estava gravado.
+///
+/// Esse bloco é das Configurações e do próprio backend (chave do servidor,
+/// último modelo), e a tela de Fontes manda só OpenRouter e 9router: sem
+/// isto, salvar lá zerava a chave e religava a atualização automática. A
+/// mescla é no JSON, não na struct, para não descartar nenhum outro campo
+/// que a tela mande.
+fn com_o_strata_gravado(json: &str, strata: &lr_providers::StrataConfig) -> Result<String, String> {
+    let mut v: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| format!("configuração inválida: {e}"))?;
+    let Some(obj) = v.as_object_mut() else {
+        return Err("configuração de provedores inválida: não é um objeto".into());
+    };
+    obj.insert(
+        "strata".into(),
+        serde_json::to_value(strata).map_err(err_str)?,
+    );
+    Ok(v.to_string())
 }
 
 // ---------------------------------------------------------------- estado ---
@@ -153,7 +167,9 @@ pub async fn providers_list(state: State<'_, AppState>) -> CmdResult<Vec<Provide
         Err(e) => ProviderView {
             id: id.as_str(),
             ready: false,
-            reason: Some(e.to_string()),
+            // O Strata desligado não é um problema: sobe quando se escolhe
+            // um modelo dele, e a tela mostra para que ele serve.
+            reason: (id != ProviderId::Strata).then(|| e.to_string()),
             base_url: None,
         },
     })
@@ -915,4 +931,42 @@ pub async fn gateway_uninstall(state: State<'_, AppState>) -> CmdResult<GatewayS
     gateway_stop_inner(&state).await?;
     lr_gateway::desinstalar(&gateway_layout(&state)).map_err(err_str)?;
     gateway_status(state).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::com_o_strata_gravado;
+    use lr_providers::StrataConfig;
+
+    #[test]
+    fn salvar_as_fontes_preserva_o_strata_e_os_campos_desconhecidos() {
+        let gravado = StrataConfig {
+            auto_update: false,
+            last_model: "iq3_s".into(),
+            api_key: "ow-strata-abc".into(),
+        };
+        // O que a tela de Fontes manda: sem `strata`, e com um campo que a
+        // struct do Rust não conhece.
+        let da_tela =
+            r#"{"openRouter":{"enabled":true,"campoNovo":1},"nineRouter":{},"outro":"x"}"#;
+        let v: serde_json::Value =
+            serde_json::from_str(&com_o_strata_gravado(da_tela, &gravado).unwrap()).unwrap();
+        assert_eq!(v["strata"]["apiKey"], "ow-strata-abc");
+        assert_eq!(v["strata"]["autoUpdate"], false);
+        assert_eq!(v["strata"]["lastModel"], "iq3_s");
+        assert_eq!(v["openRouter"]["campoNovo"], 1);
+        assert_eq!(v["outro"], "x");
+    }
+
+    #[test]
+    fn um_strata_vindo_da_tela_nao_sobrescreve_o_gravado() {
+        let gravado = StrataConfig {
+            api_key: "ow-strata-certa".into(),
+            ..StrataConfig::default()
+        };
+        let da_tela = r#"{"strata":{"apiKey":"outra","autoUpdate":true}}"#;
+        let v: serde_json::Value =
+            serde_json::from_str(&com_o_strata_gravado(da_tela, &gravado).unwrap()).unwrap();
+        assert_eq!(v["strata"]["apiKey"], "ow-strata-certa");
+    }
 }

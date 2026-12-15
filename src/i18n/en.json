@@ -3,7 +3,8 @@
     "sourceHint": {
       "local": "Run models on your own hardware",
       "9router": "Connect your accounts in one place",
-      "openrouter": "Access models through a single API key"
+      "openrouter": "Access models through a single API key",
+      "strata": "Large MoE models on this machine, across card, RAM and SSD"
     },
     "settingsSubtitle": "Make OpenWeights your own. Manage your preferences, account and local engine.",
     "engineDetails": "Engine version and installation details",
@@ -1142,7 +1143,8 @@
     "name": {
       "local": "This machine (llama.cpp)",
       "9router": "9router",
-      "openrouter": "OpenRouter"
+      "openrouter": "OpenRouter",
+      "strata": "Strata (giant models)"
     },
     "openRouter": {
       "title": "OpenRouter",
@@ -2377,6 +2379,9 @@
     "address": "Address",
     "apiKey": "Key",
     "modelName": "Model",
-    "serverKeyHint": "Only this machine can reach this address. The key stays the same when you switch models."
+    "serverKeyHint": "Only this machine can reach this address. The key stays the same when you switch models.",
+    "modelReady": "{{name}} is ready in Strata.",
+    "downloadFailed": "The Strata download didn't finish: {{motivo}}",
+    "downloadLost": "Strata stopped reporting the download's progress. Open My Models to see whether it arrived."
   }
 }

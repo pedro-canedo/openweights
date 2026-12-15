@@ -342,6 +342,7 @@ fn acompanhar_download(app: &AppHandle) {
             return;
         };
         let mut falhas = 0;
+        let mut com_fim = false;
         loop {
             tokio::time::sleep(Duration::from_secs(2)).await;
             match api(&state, &control).andamento().await {
@@ -357,6 +358,7 @@ fn acompanhar_download(app: &AppHandle) {
                         },
                     );
                     if fim {
+                        com_fim = true;
                         break;
                     }
                 }
@@ -369,6 +371,11 @@ fn acompanhar_download(app: &AppHandle) {
                     }
                 }
             }
+        }
+        if !com_fim {
+            // O job sumiu ou ficou ilegível: sem isto a barra ficaria
+            // "baixando" para sempre. `null` é "parou sem dizer como".
+            let _ = app.emit(EVENTO_DOWNLOAD, Option::<DownloadView>::None);
         }
         state.strata_baixando.store(false, Ordering::SeqCst);
         // Modelo novo: os agentes e as listas precisam saber.

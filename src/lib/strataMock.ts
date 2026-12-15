@@ -3,7 +3,9 @@
 //
 // `globalThis.__owStrata` deixa um teste começar de outro ponto:
 // `{ instalado: true, modelos: ["inkling-2-mini-sq-10"] }`, `{ suportado:
-// false }` ou `{ falhaAoCarregar: "sem VRAM" }`.
+// false }`, `{ falhaAoCarregar: "sem VRAM" }`, `{ falhaNoDownload: "…" }`,
+// `{ retomando: { familia, modelo } }` (o app reabriu no meio de um
+// download) e `{ passoMs: 600 }` (download mais lento).
 
 type Ouvinte = (payload: unknown) => void;
 
@@ -12,6 +14,9 @@ interface Config {
   instalado?: boolean;
   modelos?: string[];
   falhaAoCarregar?: string;
+  falhaNoDownload?: string;
+  retomando?: { familia: string; modelo: string };
+  passoMs?: number;
 }
 
 const cfg: Config = (globalThis as { __owStrata?: Config }).__owStrata ?? {};
@@ -119,9 +124,18 @@ async function baixarModelo(pedido: { familia: string; modelo: string }) {
   if (!t) throw new Error(`model must be one of the family's sizes`);
   baixando = true;
   for (let p = 0; p <= 100; p += 20) {
-    await delay(250);
+    await delay(cfg.passoMs ?? 250);
     if (!baixando) {
       emitir("strata://download", { running: false, family: pedido.familia, model: pedido.modelo, step: "stopped", label: "", phase: "download", result: "stopped", download: null, last_lines: [], percentual: p });
+      return;
+    }
+    if (p === 100 && cfg.falhaNoDownload) {
+      baixando = false;
+      emitir("strata://download", {
+        running: false, family: pedido.familia, model: pedido.modelo, step: "6/7: checking the files",
+        label: "Checking the files", phase: "verify", result: "failed", download: null,
+        last_lines: [cfg.falhaNoDownload], percentual: 100,
+      });
       return;
     }
     if (p === 100) {
@@ -142,6 +156,16 @@ async function baixarModelo(pedido: { familia: string; modelo: string }) {
       percentual: p,
     });
   }
+}
+
+// O app reabriu no meio de um download: o backend retoma o acompanhamento
+// sozinho e os eventos voltam a chegar, sem ninguém ter clicado nada.
+if (cfg.retomando) {
+  instalado = true;
+  motor = true;
+  baixando = true;
+  const r = cfg.retomando;
+  setTimeout(() => void baixarModelo(r), 800);
 }
 
 export async function strataMockInvoke(cmd: string, args?: Record<string, unknown>): Promise<unknown> {

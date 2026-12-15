@@ -91,3 +91,55 @@ test("uma carga que falha vira o cartão do Strata com o log", async ({ page }) 
   await cartao.getByRole("button", { name: "Ver o log" }).click();
   await expect(cartao).toContainText("ready: http://127.0.0.1:11780/v1");
 });
+
+test("o fim do download avisa de outra tela e leva ao chat", async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as { __owStrata?: object }).__owStrata = { instalado: true, passoMs: 700 };
+  });
+  await abrirStrata(page);
+  const sq10 = page.getByRole("table", { name: "Tamanhos de Inkling 2 Mini" }).getByRole("row", { name: /SQ-10/ });
+  await sq10.getByRole("button", { name: "Baixar e conversar" }).click();
+  await page.getByRole("region", { name: "Antes de baixar" }).getByRole("button", { name: "Baixar", exact: true }).click();
+  await expect(sq10.getByRole("progressbar")).toBeVisible();
+
+  // Ninguém espera olhando: vai para outra tela.
+  await nav(page).getByRole("button", { name: "Configurações", exact: true }).click();
+  const aviso = page.getByText("inkling-2-mini-sq-10 está pronto no Strata.");
+  await expect(aviso).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Conversar" }).click();
+  await expect(page.getByRole("main").getByRole("button", { name: /inkling-2-mini-sq-10/ })).toBeVisible();
+});
+
+test("uma falha no download diz o motivo e devolve o botão", async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as { __owStrata?: object }).__owStrata = {
+      instalado: true,
+      falhaNoDownload: "sha256 diferente em model-00003.safetensors",
+    };
+  });
+  await abrirStrata(page);
+  const sq10 = page.getByRole("table", { name: "Tamanhos de Inkling 2 Mini" }).getByRole("row", { name: /SQ-10/ });
+  await sq10.getByRole("button", { name: "Baixar e conversar" }).click();
+  await page.getByRole("region", { name: "Antes de baixar" }).getByRole("button", { name: "Baixar", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "O download do Strata não terminou: sha256 diferente em model-00003.safetensors",
+    { timeout: 10_000 },
+  );
+  await expect(sq10.getByRole("button", { name: "Baixar e conversar" })).toBeEnabled();
+  await expect(nav(page).getByRole("button", { name: "Descobrir", exact: true })).toHaveAttribute("aria-current", "page");
+});
+
+test("reabrir o app no meio de um download mostra a barra na linha certa", async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as { __owStrata?: object }).__owStrata = {
+      instalado: true,
+      passoMs: 800,
+      retomando: { familia: "inkling-2-mini", modelo: "SQ-15" },
+    };
+  });
+  await abrirStrata(page);
+  const tabela = page.getByRole("table", { name: "Tamanhos de Inkling 2 Mini" });
+  await expect(tabela.getByRole("row", { name: /SQ-15/ }).getByRole("progressbar")).toBeVisible();
+  // Um download por vez: os outros tamanhos esperam.
+  await expect(tabela.getByRole("row", { name: /SQ-10/ }).getByRole("button", { name: "Baixar e conversar" })).toBeDisabled();
+});

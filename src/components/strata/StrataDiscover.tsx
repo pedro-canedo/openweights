@@ -15,6 +15,7 @@ import {
   baixar,
   cabe,
   cancelar,
+  emAndamento,
   getStrataSnapshot,
   ordenarCatalogo,
   strataCatalogo,
@@ -223,18 +224,6 @@ function DetalheDaFamilia({ familia }: { familia: Familia }) {
   const [plano, setPlano] = useState<{ pedido: Pedido; plano: Plano } | null>(null);
   const [pensando, setPensando] = useState<string | null>(null);
   const [falha, setFalha] = useState("");
-  const esperandoChat = useRef<string | null>(null);
-
-  // "Baixar e conversar": terminou o download deste tamanho, o chat abre.
-  useEffect(() => {
-    const d = snap.download;
-    const alvo = esperandoChat.current;
-    if (!alvo || !d || d.running) return;
-    esperandoChat.current = null;
-    if (d.result === "installed") {
-      navigate("chat", { chatModel: `strata:${alvo}` });
-    }
-  }, [snap.download]);
 
   const pedirPlano = async (s: Tamanho) => {
     const pedido: Pedido = { familia: familia.family, modelo: s.model };
@@ -251,15 +240,16 @@ function DetalheDaFamilia({ familia }: { familia: Familia }) {
 
   const confirmar = async () => {
     if (!plano) return;
+    // O fim (abrir o chat, ou avisar de outra tela) é do App: o download
+    // leva muito mais do que alguém fica olhando esta tela.
     const s = familia.sizes.find((x) => x.model === plano.pedido.modelo);
-    esperandoChat.current = s?.id ?? null;
     setPlano(null);
-    if (!(await baixar(plano.pedido))) esperandoChat.current = null;
+    await baixar(plano.pedido, s?.id);
   };
 
-  const baixandoAqui = (s: Tamanho) =>
-    snap.baixando?.familia === familia.family && snap.baixando?.modelo === s.model;
-  const ocupado = snap.baixando != null || snap.estado?.baixando === true;
+  const atual = emAndamento(snap);
+  const baixandoAqui = (s: Tamanho) => atual?.familia === familia.family && atual?.modelo === s.model;
+  const ocupado = atual != null || snap.estado?.baixando === true;
 
   return (
     <div className="flex flex-col gap-4 px-6 py-5">
@@ -424,7 +414,8 @@ export function Progresso({ onCancel }: { onCancel?: () => void }) {
       </div>
       <div className="flex items-center gap-2">
         <span className="max-w-56 truncate text-[11px] text-dim">{rotulo}</span>
-        {onCancel && (
+        {/* Preparando o motor ainda não há job do Strata para cancelar. */}
+        {onCancel && !p && !(snap.preparando && !d) && (
           <button type="button" onClick={onCancel} className="text-[11px] text-dim underline hover:text-ink">
             {t("common.cancel")}
           </button>

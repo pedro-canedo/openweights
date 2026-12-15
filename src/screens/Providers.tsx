@@ -101,7 +101,11 @@ export default function Providers() {
                 onOpen={() => {
                   const destino = ABA_DA_FONTE[p.id];
                   if (destino) setAba(destino);
-                  else navigate("server");
+                  else if (p.id === "strata" && !p.ready) {
+                    // Fora do ar, o caminho é escolher um modelo do Strata.
+                    localStorage.setItem("ow.discover.fonte", "strata");
+                    navigate("discover");
+                  } else navigate("server");
                 }}
               />
             ))}
@@ -155,7 +159,7 @@ function FonteCard({
 
   const conteudo = (
     <>
-      <div className="mb-5 flex items-center justify-between"><span className="source-icon"><Icon name={fonte.id === "local" ? "cpu" : fonte.id === "9router" ? "network" : "layers"} className="h-5 w-5" /></span><Icon name="arrow-right" className="h-4 w-4 text-dim" /></div>
+      <div className="mb-5 flex items-center justify-between"><span className="source-icon"><Icon name={fonte.id === "local" ? "cpu" : fonte.id === "9router" ? "network" : fonte.id === "strata" ? "sparkles" : "layers"} className="h-5 w-5" /></span><Icon name="arrow-right" className="h-4 w-4 text-dim" /></div>
       <div className="flex items-center gap-2">
         <StatusDot tone={fonte.ready ? "ok" : "off"} />
         <span className="min-w-0 text-sm font-medium">{nome}</span>
