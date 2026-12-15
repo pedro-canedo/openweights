@@ -1,7 +1,7 @@
 # Primeira execução
 
 A primeira abertura faz três coisas que você nunca mais repete: olha a sua
-máquina, baixa o motor que combina com ela e te oferece um primeiro modelo.
+máquina, prepara o motor que você escolher e te oferece um primeiro modelo.
 
 ## 1. Detecção de hardware
 
@@ -14,8 +14,23 @@ disco e rede, ao vivo, ao lado dos tokens/s do que estiver gerando.
 
 ## 2. O motor de IA
 
-Em seguida o app baixa a build do llama.cpp para o seu hardware — **algumas
-centenas de MB**, uma vez só:
+Primeiro a janela pergunta **qual motor**:
+
+- **llama.cpp** roda modelos GGUF em qualquer máquina: na placa, na CPU ou nas
+  duas. É o que o resto desta página descreve.
+- **Strata** roda MoEs gigantes (Qwen4-35B-A3B, Inkling 2 Mini, Hy4-Flash)
+  repartindo o modelo entre a placa, a RAM e o SSD. Precisa de placa NVIDIA,
+  AMD, Intel Arc ou de um Mac com Apple Silicon; numa máquina sem uma delas a
+  opção aparece desligada, com o motivo. Veja
+  [modelos gigantes com o Strata](/pt/guia/strata).
+
+A escolha vira o **motor padrão**, que fica no topo da barra lateral e nas
+Configurações para trocar quando quiser. Ele decide por onde o app começa — o
+catálogo que o Descobrir abre e quais modelos vêm primeiro no seletor do chat —,
+mas não prende nada: a placa troca de motor sozinha pelo modelo da conversa.
+
+Com o llama.cpp, o app baixa a build para o seu hardware — **algumas centenas
+de MB**, uma vez só:
 
 | Sua placa | O que é baixado |
 |---|---|
@@ -40,7 +55,12 @@ para devolver o espaço.
 
 ## 3. Seu primeiro modelo
 
-Com o motor pronto, a janela de boas-vindas sugere **três modelos que cabem
+Com o Strata, a janela sugere o tamanho que **o próprio Strata recomenda para
+esta máquina** do Inkling 2 Mini e do Qwen4-35B-A3B. **Baixar e conversar**
+começa o download e leva ao Descobrir, onde a barra anda; ao terminar, o chat
+abre com o modelo.
+
+Com o llama.cpp pronto, a janela de boas-vindas sugere **três modelos que cabem
 neste computador**, cada um numa versão leve, de 4 a 5 bits por peso: baixa
 rápido e roda onde a de qualidade máxima rodaria (inteira na GPU, se aquela cabe
 lá). Numa máquina sem GPU aproveitável, a versão leve ainda responde mais

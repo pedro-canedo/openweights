@@ -7,10 +7,12 @@ quando ele cabe na placa, ou na placa mais a RAM. O
 [Strata](https://github.com/Niko1221/Strata) reparte o modelo também pelo SSD
 e mantém perto da placa os especialistas que ele mais usa — e é assim que
 MoEs como o Qwen3.8-Flash-Next, o Qwen4-35B-A3B e o Inkling 2 Mini respondem
-numa máquina comum. Ele entra como um segundo motor, sem terminal e sem
-escolha de motor: em **Descobrir → Strata · gigantes**, cada tamanho já diz se
-cabe nesta máquina, **Baixar e conversar** prepara tudo, e escolher o modelo
-no chat troca de motor sozinho, porque o Strata quer a placa inteira. Fica
+numa máquina comum. Ele entra como um segundo motor, sem terminal: as
+boas-vindas perguntam qual motor você quer, e um seletor no topo da barra
+lateral troca o motor padrão quando quiser. Em **Descobrir → Strata ·
+gigantes**, cada tamanho diz se cabe nesta máquina e qual o próprio Strata
+recomenda, **Baixar e conversar** prepara tudo, e escolher o modelo no chat
+troca de motor sozinho, porque o Strata quer a placa inteira. Fica
 isolado na pasta do app, se atualiza a partir de um feed assinado que o app
 confere, e um teste roda duas vezes por semana contra a versão mais nova para
 a atualização automática não pegar ninguém de surpresa. Veja

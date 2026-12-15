@@ -36,17 +36,25 @@ on llama.cpp.
 
 ## From Discover to chat
 
-1. In **Discover**, switch the source to **Strata · giants** and click **Show
-   the models**. The first time, the app downloads the Strata program (40 to
+1. Pick **Strata** in the engine picker at the top of the sidebar (or in the
+   welcome window), and open **Discover**: it already opens on the **Strata ·
+   giants** catalog. Click **Show the models**. The first time, the app downloads the Strata program (40 to
    90 MB, depending on the system), once.
 2. Each family shows its sizes with Strata's own verdict for this machine:
+   - **Recommended**: the size Strata's memory rule picks for your card and
+     RAM — it is what the welcome window suggests;
    - **Fits**: the model fits in the card plus RAM;
-   - **May run slower**: part of it will be read from the SSD while it answers.
+   - **May run slower**: part of it will be read from the SSD, or Strata warns
+     that the size is large for this machine (the warning shows when you hover
+     the badge).
    Reading from the SSD, everything runs; what changes is the speed.
 3. **Download and chat** first shows the download size, the free space and the
    expected time. The first download also brings Strata's engine for your card
    (up to 800 MB; a few MB on a Mac).
-4. The download takes 10 to 90 minutes and does not hold the screen. When it
+4. The bar shows how much has arrived and the speed. If nothing arrives for 3
+   minutes, the row says the download stopped, with **Retry** (which continues
+   from what already arrived) and the log. The download takes 10 to 90 minutes
+   and does not hold the screen. When it
    ends, the chat opens with the model — or, if you are on another screen, a
    notice takes you there. Cancelling keeps what already arrived; downloading
    again continues from there.

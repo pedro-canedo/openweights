@@ -107,6 +107,23 @@ again** retries once you have fixed the cause; a driver update retries on its
 own. If the check only says the card did not respond *now* (full or busy), the
 downloaded files are kept and the next attempt only repeats the check.
 
+## A Strata download does not move
+
+The bar shows how much has arrived and the speed; three minutes with nothing
+new become "The download stopped moving", with **Retry** and the download's
+log. Retrying continues from what already arrived — the finished pieces are
+kept next to the file.
+
+- **Little free space.** The download needs the model's whole size on the disk
+  of the models folder. The plan before downloading shows both numbers.
+- **The network or Hugging Face does not answer.** The log shows "Waiting for
+  huggingface.co to answer". Try again later; Strata also measures ModelScope
+  and uses the faster source.
+
+On Windows, the app creates the download's files as sparse files. Without that,
+Windows filled the whole file with zeros before the download began, and the bar
+sat at 0% for many minutes.
+
 ## A Strata model will not load
 
 The card in place of the answer gives the reason Strata reported and a **Show

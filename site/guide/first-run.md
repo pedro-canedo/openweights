@@ -1,7 +1,7 @@
 # First run
 
 The first launch does three things you never have to repeat: it looks at your
-machine, downloads the engine that matches it, and offers you a first model.
+machine, prepares the engine you pick, and offers you a first model.
 
 ## 1. Hardware detection
 
@@ -15,7 +15,23 @@ generating.
 
 ## 2. The AI engine
 
-The app then downloads the llama.cpp build for your hardware — **a few hundred
+First the window asks **which engine**:
+
+- **llama.cpp** runs GGUF models on any machine: on the card, the CPU or both.
+  It is what the rest of this page describes.
+- **Strata** runs giant MoEs (Qwen4-35B-A3B, Inkling 2 Mini, Hy4-Flash) by
+  splitting the model across the card, RAM and SSD. It needs an NVIDIA, AMD or
+  Intel Arc card, or a Mac with Apple Silicon; on a machine without one, the
+  option shows up turned off, with the reason. See
+  [giant models with Strata](/guide/strata).
+
+The choice becomes the **default engine**, which stays at the top of the sidebar
+and in Settings to switch whenever you like. It decides where the app starts
+from — the catalog Discover opens and which models come first in the chat's
+picker — but locks nothing: the card switches engines on its own based on the
+conversation's model.
+
+With llama.cpp, the app downloads the build for your hardware — **a few hundred
 MB**, once:
 
 | Your card | What gets downloaded |
@@ -41,7 +57,12 @@ to reclaim the space.
 
 ## 3. Your first model
 
-Once the engine is ready, the welcome window suggests **three models that fit
+With Strata, the window suggests the size **Strata itself recommends for this
+machine** of Inkling 2 Mini and Qwen4-35B-A3B. **Download and chat** starts the
+download and takes you to Discover, where the bar moves; when it ends, the chat
+opens with the model.
+
+Once llama.cpp is ready, the welcome window suggests **three models that fit
 this computer**, each in a light version, 4 to 5 bits per weight: it downloads
 quickly and runs where the top-quality one would (fully on the GPU, if that one
 fits there). On a machine without a usable GPU, the light version also answers

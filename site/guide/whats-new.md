@@ -7,10 +7,12 @@ on the card, or on the card plus RAM.
 [Strata](https://github.com/Niko1221/Strata) also spreads the model over the
 SSD and keeps the experts it uses most close to the card — which is how MoEs
 like Qwen3.8-Flash-Next, Qwen4-35B-A3B and Inkling 2 Mini answer on an ordinary
-machine. It comes in as a second engine, with no terminal and no engine to
-pick: in **Discover → Strata · giants**, each size already says whether it fits
-this machine, **Download and chat** prepares everything, and picking the model
-in the chat switches engines on its own, because Strata wants the whole card.
+machine. It comes in as a second engine, with no terminal: the welcome window
+asks which engine you want, and a picker at the top of the sidebar switches the
+default engine whenever you like. In **Discover → Strata · giants**, each size
+says whether it fits this machine and which one Strata itself recommends,
+**Download and chat** prepares everything, and picking the model in the chat
+switches engines on its own, because Strata wants the whole card.
 It stays isolated in the app's folder, updates itself from a signed feed the
 app checks, and a test runs twice a week against the newest version so the
 automatic update catches no one by surprise. See

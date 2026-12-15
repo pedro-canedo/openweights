@@ -108,6 +108,23 @@ resolver a causa; atualizar o driver repete sozinho. Se a verificação só diss
 que a placa não respondeu *agora* (cheia ou ocupada), os arquivos baixados
 ficam guardados e a próxima tentativa só refaz a verificação.
 
+## Um download do Strata não anda
+
+A barra mostra quanto já chegou e a velocidade; três minutos sem nada novo
+viram "O download parou de avançar", com **Tentar de novo** e o log do
+download. Tentar de novo continua do que já chegou — os pedaços prontos ficam
+guardados ao lado do arquivo.
+
+- **Pouco espaço livre.** O download precisa do tamanho inteiro do modelo no
+  disco da pasta de modelos. O plano antes de baixar mostra os dois números.
+- **A rede ou o Hugging Face não respondem.** O log mostra "Waiting for
+  huggingface.co to answer". Tente de novo mais tarde; o Strata mede também o
+  ModelScope e usa a fonte mais rápida.
+
+No Windows, o app cria os arquivos do download como arquivos esparsos. Sem
+isso, o Windows preenchia de zeros o arquivo inteiro antes de o download
+começar, e a barra ficava parada em 0% por muitos minutos.
+
 ## Um modelo do Strata não carrega
 
 O cartão no lugar da resposta traz o motivo que o Strata deu e o botão **Ver o

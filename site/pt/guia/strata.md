@@ -36,18 +36,26 @@ Hugging Face continuam rodando pelo llama.cpp.
 
 ## Do Descobrir ao chat
 
-1. Em **Descobrir**, troque a fonte para **Strata · gigantes** e clique em
-   **Ver os modelos**. Na primeira vez o app baixa o programa do Strata (de 40
+1. Escolha **Strata** no seletor de motor, no topo da barra lateral (ou nas
+   boas-vindas), e abra **Descobrir**: ele já vem no catálogo **Strata ·
+   gigantes**. Clique em **Ver os modelos**. Na primeira vez o app baixa o programa do Strata (de 40
    a 90 MB, conforme o sistema), uma vez só.
 2. Cada família mostra os tamanhos com o veredito do próprio Strata para esta
    máquina:
+   - **Recomendado**: o tamanho que a regra de memória do Strata escolhe para
+     a sua placa e a sua RAM — é o que as boas-vindas sugerem;
    - **Cabe**: o modelo cabe na placa mais a RAM;
-   - **Pode ficar mais lento**: parte dele será lida do SSD enquanto responde.
+   - **Pode ficar mais lento**: parte dele será lida do SSD, ou o Strata avisa
+     que o tamanho é grande para esta máquina (o aviso aparece ao parar o mouse
+     no selo).
    Lendo do SSD tudo roda; o que muda é a velocidade.
 3. **Baixar e conversar** mostra antes o tamanho do download, o espaço livre e
    o tempo esperado. No primeiro download vem também o motor do Strata para a
    sua placa (até 800 MB; no Mac, poucos MB).
-4. O download leva de 10 a 90 minutos e não prende a tela. Ao terminar, o chat
+4. A barra mostra quanto já chegou e a velocidade. Se nada chegar por 3
+   minutos, a linha diz que o download parou, com **Tentar de novo** (que
+   continua do que já chegou) e o log. O download leva de 10 a 90 minutos e não
+   prende a tela. Ao terminar, o chat
    abre com o modelo — ou, se você estiver em outra tela, um aviso leva até
    ele. Cancelar guarda o que já chegou; baixar de novo continua dali.
 
