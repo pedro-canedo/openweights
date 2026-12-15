@@ -6,6 +6,7 @@
 // espelho síncrono que o seletor do chat precisa no render, e os casos que
 // eles reproduzem estão travados nos testes daquele módulo.
 
+import { strataInstalados } from "./strata";
 import { invoke, isTauri, listen } from "./tauri";
 
 export type ProviderId = "local" | "9router" | "openrouter" | "strata";
@@ -239,6 +240,12 @@ export async function remoteModelInfo(
   modelRef: string,
 ): Promise<RemoteModelInfo | null> {
   const { provider, model } = splitModelRef(modelRef);
+  // O Strata grava a janela no run config de cada modelo: ela é o teto, e
+  // ajustá-la é decisão da instalação, não do chat.
+  if (provider === "strata") {
+    const m = (await strataInstalados()).find((x) => x.id === model);
+    return m ? { contextLength: m.contexto, supportsTools: true } : null;
+  }
   if (provider !== "9router") return null;
   const agora = Date.now();
   if (!cacheNine || agora - cacheNine.em > CACHE_MS) {

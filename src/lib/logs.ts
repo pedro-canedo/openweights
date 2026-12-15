@@ -16,7 +16,7 @@ export interface LinhaDeLog {
 }
 
 /** As origens na ordem em que os filtros aparecem. */
-export const ORIGENS = ["servidor", "decisor", "9router", "gateway", "app"] as const;
+export const ORIGENS = ["servidor", "strata", "decisor", "9router", "gateway", "app"] as const;
 
 /** Linhas guardadas na tela (o backend guarda 2000 por origem). */
 const MAXIMO = 5000;

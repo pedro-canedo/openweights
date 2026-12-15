@@ -21,6 +21,7 @@ import {
 
 const COR: Record<string, string> = {
   servidor: "text-accent-ink",
+  strata: "text-accent-ink",
   decisor: "text-ok",
   "9router": "text-warn",
   gateway: "text-accent-ink",

@@ -935,7 +935,9 @@
     "pickInDiscover": "Escolher em Descobrir",
     "skip": "Pular por agora",
     "gpuSummary": "Você pode rodar modelos de até ~{{size}} inteiramente na GPU.",
-    "cpuSummary": "Sem GPU dedicada: modelos pequenos rodarão no processador."
+    "cpuSummary": "Sem GPU dedicada: modelos pequenos rodarão no processador.",
+    "strataHint": "Esta máquina também aguenta modelos gigantes pelo motor Strata, que reparte o modelo entre a placa, a RAM e o SSD.",
+    "strataLink": "Ver os modelos do Strata"
   },
   "workspace": {
     "add": "Adicionar pasta",
@@ -2299,6 +2301,7 @@
     "noMatch": "Nenhuma linha combina com o filtro.",
     "source": {
       "servidor": "Servidor",
+      "strata": "Strata",
       "decisor": "Decisor",
       "9router": "9router",
       "gateway": "Gateway",

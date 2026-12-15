@@ -106,7 +106,7 @@ export default function Onboarding() {
       <Passos atual={atual} />
 
       {step === "model" ? (
-        <PrimeiroModelo aoFechar={fechar} />
+        <PrimeiroModelo aoFechar={fechar} profile={profile} />
       ) : (
         <>
           <div className="mt-6 rounded-xl border border-edge bg-panel2 p-4 text-[13px]">
@@ -233,7 +233,19 @@ function Passos({ atual }: { atual: 1 | 2 | 3 }) {
  * quantização que o advisor recomenda. Ao terminar o download, o Chat abre
  * com ele.
  */
-function PrimeiroModelo({ aoFechar }: { aoFechar: () => void }) {
+/**
+ * Placa dedicada de 12 GB e 32 GB de RAM: o bastante para os MoEs grandes do
+ * Strata valerem a pena (Qwen4-35B-A3B, Inkling 2 Mini). Abaixo disso a
+ * sugestão de GGUF de sempre é a resposta certa, e o convite só confundiria.
+ */
+function aguentaStrata(p: HardwareProfile | null): boolean {
+  if (!p) return false;
+  const GB = 1024 ** 3;
+  const placa = p.gpus.filter((g) => !g.isIntegrated).reduce((m, g) => Math.max(m, g.vramTotalBytes), 0);
+  return placa >= 12 * GB && p.ramTotalBytes >= 32 * GB;
+}
+
+function PrimeiroModelo({ aoFechar, profile }: { aoFechar: () => void; profile: HardwareProfile | null }) {
   const { t } = useTranslation();
   const [sugestoes, setSugestoes] = useState<Sugestao[] | null>(null);
   const [baixando, setBaixando] = useState<{
@@ -299,6 +311,11 @@ function PrimeiroModelo({ aoFechar }: { aoFechar: () => void }) {
   const irParaDescobrir = () => {
     aoFechar();
     navigate("discover");
+  };
+
+  const irParaStrata = () => {
+    localStorage.setItem("ow.discover.fonte", "strata");
+    irParaDescobrir();
   };
 
   const status = baixando?.status;
@@ -384,6 +401,15 @@ function PrimeiroModelo({ aoFechar }: { aoFechar: () => void }) {
 
       {erro && (
         <ErroAcionavel erro={erro} className="mt-3 text-left" />
+      )}
+
+      {!baixando && aguentaStrata(profile) && (
+        <p className="mt-4 text-[12px] leading-relaxed text-dim">
+          {t("onboarding.strataHint")}{" "}
+          <button type="button" onClick={irParaStrata} className="text-accent-ink underline hover:text-ink">
+            {t("onboarding.strataLink")}
+          </button>
+        </p>
       )}
 
       <div className="mt-6 flex flex-wrap justify-center gap-3">

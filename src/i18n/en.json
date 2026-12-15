@@ -935,7 +935,9 @@
     "pickInDiscover": "Pick in Discover",
     "skip": "Skip for now",
     "gpuSummary": "You can run models up to ~{{size}} entirely on your GPU.",
-    "cpuSummary": "No dedicated GPU: small models will run on the CPU."
+    "cpuSummary": "No dedicated GPU: small models will run on the CPU.",
+    "strataHint": "This machine can also run giant models on the Strata engine, which splits the model across the card, RAM and SSD.",
+    "strataLink": "See Strata's models"
   },
   "workspace": {
     "add": "Add folder",
@@ -2299,6 +2301,7 @@
     "noMatch": "No line matches the filter.",
     "source": {
       "servidor": "Server",
+      "strata": "Strata",
       "decisor": "Decider",
       "9router": "9router",
       "gateway": "Gateway",

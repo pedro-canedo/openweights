@@ -9,6 +9,7 @@ import { telemetryStore } from "./monitor/telemetryStore";
 import { ClusterChip } from "./server/ClusterPanel";
 import { getServerLive, type ServerLive } from "../lib/api";
 import ModelosDoServidor from "./ModelosDoServidor";
+import { StrataChip } from "./strata/StrataChat";
 import { painelDeLogs, usePainelDeLogs } from "../lib/logs";
 
 function Meter({ percent }: { percent: number }) {
@@ -208,6 +209,7 @@ export default function StatusBar() {
         {/* O modelo carregado; clicar abre os do Router, com carregar e
             descarregar ali mesmo. */}
         <ModelosDoServidor live={live} />
+        <StrataChip />
         {/* Janela ocupada: a conta que decide quando a conversa vai começar a
             esquecer o começo. */}
         {live?.ctxTotal != null &&

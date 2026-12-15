@@ -8,6 +8,7 @@
 import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { duracao, getStrataSnapshot, strataLog, subscribeStrata } from "../../lib/strata";
+import { navigate } from "../../lib/nav";
 import { Button } from "../ui/Button";
 
 /** "Carregando o modelo no Strata · 42 s"; sem carga, o `senao`. */
@@ -58,5 +59,26 @@ export function StrataErroCard({ erro, onRetry }: { erro: string; onRetry?: () =
         </pre>
       )}
     </div>
+  );
+}
+
+/** O chip da barra de status: o Strata carregando ou no ar, e o modelo. */
+export function StrataChip() {
+  const { t } = useTranslation();
+  const snap = useSyncExternalStore(subscribeStrata, getStrataSnapshot);
+  const s = snap.servidor;
+  if (!s) return null;
+  const carregando = s.estado.kind === "carregando";
+  return (
+    <button
+      type="button"
+      onClick={() => navigate("server")}
+      title={carregando ? t("strata.loadingModel") : t("strata.serverHint")}
+      className="flex items-center gap-1.5 text-[11px] text-dim hover:text-ink"
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${carregando ? "animate-pulse bg-accent" : s.estado.kind === "pronto" ? "bg-ok" : "bg-bad"}`} />
+      <span className="font-medium">Strata</span>
+      <span className="max-w-40 truncate">{s.modelo}</span>
+    </button>
   );
 }
