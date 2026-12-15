@@ -400,6 +400,11 @@ pub struct Tamanho {
     /// `fits`, `may run slower` ou outra frase do Strata.
     pub on_this_pc: String,
     pub installed: bool,
+    /// O resto, como veio: o detalhe de cada família (`qwen4`, `inkling`,
+    /// `hy4`, `ling32`…), com o tamanho que a regra de memória do Strata
+    /// recomenda e os avisos dele. A tela lê dali o selo "Recomendado".
+    #[serde(flatten)]
+    pub detalhes: serde_json::Map<String, Value>,
 }
 
 /// O veredito de um tamanho, como a tela o mostra.
@@ -509,6 +514,23 @@ mod tests {
             .find(|s| s.id == "unsloth-q8_0")
             .unwrap();
         assert_eq!(q8.cabe(), Cabe::MaisLento);
+    }
+
+    #[test]
+    fn o_detalhe_da_familia_chega_a_tela() {
+        let c: Catalogo =
+            serde_json::from_str(include_str!("../tests/fixtures/strata-models.json")).unwrap();
+        let balanced = c
+            .families
+            .iter()
+            .flat_map(|f| &f.sizes)
+            .find(|s| s.model == "Balanced")
+            .unwrap();
+        assert_eq!(balanced.detalhes["qwen4"]["recommended"], true);
+        // E sai de novo para o front do mesmo jeito (flatten na ida e na volta).
+        let saida = serde_json::to_value(balanced).unwrap();
+        assert_eq!(saida["qwen4"]["recommended"], true);
+        assert_eq!(saida["on_this_pc"], "fits");
     }
 
     #[test]
