@@ -16,6 +16,10 @@ use serde_json::{Map, Value, json};
 pub const OPENWEIGHTS_KEY_ENV: &str = "OPENWEIGHTS_API_KEY";
 pub const OPENROUTER_KEY_ENV: &str = "OPENROUTER_API_KEY";
 pub const NINEROUTER_KEY_ENV: &str = "NINEROUTER_API_KEY";
+/// A chave do servidor do Strata que o app subiu. Não é `STRATA_API_KEY`: esse
+/// nome o próprio Strata lê, e o Host do AgenticOw não deve parecer um
+/// servidor do Strata para nenhum filho dele.
+pub const STRATA_KEY_ENV: &str = "OW_STRATA_API_KEY";
 
 /// Nível de raciocínio oferecido além de `off` a um template que só liga e
 /// desliga. Com `qwen-chat-template` o dispatch distingue LIGADO de DESLIGADO;

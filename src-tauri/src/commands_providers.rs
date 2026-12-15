@@ -109,13 +109,31 @@ pub async fn providers_list(state: State<'_, AppState>) -> CmdResult<Vec<Provide
     let cfg = load_config(&state);
     let (local_base, local_key) = local_ativo(&state).await;
 
+    // O Strata não tem endereço fixo: está pronto quando há um servidor no ar.
+    let strata = state
+        .strata
+        .lock()
+        .await
+        .as_ref()
+        .map(|s| format!("http://127.0.0.1:{}", s.porta()));
+    let resolver = |id: ProviderId| match (id, &strata) {
+        (ProviderId::Strata, Some(base)) => Ok(ResolvedEndpoint {
+            provider: id,
+            base_url: base.clone(),
+            api_key: None,
+            headers: Vec::new(),
+        }),
+        _ => cfg.resolve(id, local_base.as_deref()),
+    };
+
     Ok([
         ProviderId::Local,
         ProviderId::NineRouter,
         ProviderId::OpenRouter,
+        ProviderId::Strata,
     ]
     .into_iter()
-    .map(|id| match cfg.resolve(id, local_base.as_deref()) {
+    .map(|id| match resolver(id) {
         Ok(ep) => {
             let ep = anexa_chave_local(ep, local_key.as_deref());
             ProviderView {
@@ -146,6 +164,9 @@ pub async fn provider_endpoint(
     model_ref: String,
 ) -> CmdResult<ResolvedEndpoint> {
     let referencia = ModelRef::parse(&model_ref);
+    if referencia.provider == ProviderId::Strata {
+        return crate::commands_strata::endpoint(&state, &referencia.model).await;
+    }
     let mut cfg = load_config(&state);
 
     // Rede de segurança para o 9router: a chave normalmente vem do

@@ -20,7 +20,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use lr_agenticow::catalog::{
-    Modelo, NINEROUTER_KEY_ENV, OPENROUTER_KEY_ENV, OPENWEIGHTS_KEY_ENV, Rota,
+    Modelo, NINEROUTER_KEY_ENV, OPENROUTER_KEY_ENV, OPENWEIGHTS_KEY_ENV, Rota, STRATA_KEY_ENV,
 };
 use lr_agenticow::{AgenticowHost, Comando, EventoDoHost, Layout};
 use serde::{Deserialize, Serialize};
@@ -213,6 +213,8 @@ async fn montar_catalogo(state: &AppState) -> (Vec<(String, Rota)>, BTreeMap<Str
             OPENWEIGHTS_KEY_ENV
         } else if fonte.id == crate::catalogo::OPENROUTER {
             OPENROUTER_KEY_ENV
+        } else if fonte.id == crate::catalogo::STRATA {
+            STRATA_KEY_ENV
         } else {
             NINEROUTER_KEY_ENV
         };
@@ -223,8 +225,9 @@ async fn montar_catalogo(state: &AppState) -> (Vec<(String, Rota)>, BTreeMap<Str
                 name: m.id.clone(),
                 id: m.id,
                 context_window: m.janela,
-                // O teto de saída de um modelo remoto é do provedor.
-                max_tokens: if local {
+                // O teto de saída de um modelo remoto é do provedor; o do
+                // Strata, da janela (é local como o llama.cpp).
+                max_tokens: if local || fonte.id == crate::catalogo::STRATA {
                     m.janela.map(lr_agenticow::catalog::teto_de_saida)
                 } else {
                     None

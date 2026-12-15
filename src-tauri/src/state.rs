@@ -49,6 +49,19 @@ pub struct AppState {
     /// PID do 9router (0 = nenhum), pelo mesmo motivo do `server_pid`: no
     /// exit o mutex pode estar ocupado e o processo não pode sobreviver.
     pub ninerouter_pid: AtomicU32,
+    /// Strata: onde ele mora (programa na pasta de dados, modelos na
+    /// biblioteca).
+    pub strata_layout: lr_strata::Layout,
+    /// O `strata serve` em execução, quando há um modelo do Strata no ar.
+    pub strata: tokio::sync::Mutex<Option<lr_strata::servir::Servidor>>,
+    /// PID do `strata serve` (0 = nenhum): a rede de segurança do exit, como
+    /// o `server_pid` — o Strata segura a placa inteira.
+    pub strata_pid: AtomicU32,
+    /// Serializa instalar, atualizar, subir e parar o Strata.
+    pub strata_operacao: tokio::sync::Mutex<()>,
+    /// Um download de modelo do Strata está em andamento (o job dele segue
+    /// fora do Job do app; o exit o cancela).
+    pub strata_baixando: std::sync::atomic::AtomicBool,
     /// Host do AgenticOw em execução (o runtime do fork do DeepSeek Harness).
     pub agenticow: tokio::sync::Mutex<Option<lr_agenticow::AgenticowHost>>,
     /// PID do Host do AgenticOw (0 = nenhum) — mesma rede de segurança do
@@ -289,6 +302,11 @@ impl AppState {
             ninerouter: tokio::sync::Mutex::new(None),
             ninerouter_operation: tokio::sync::Mutex::new(()),
             ninerouter_pid: AtomicU32::new(0),
+            strata_layout: lr_strata::Layout::new(&data_dir, &models_dir),
+            strata: tokio::sync::Mutex::new(None),
+            strata_pid: AtomicU32::new(0),
+            strata_operacao: tokio::sync::Mutex::new(()),
+            strata_baixando: std::sync::atomic::AtomicBool::new(false),
             agenticow: tokio::sync::Mutex::new(None),
             agenticow_pid: AtomicU32::new(0),
             agenticow_operacao: tokio::sync::Mutex::new(()),
@@ -376,6 +394,18 @@ impl AppState {
             }
             *guard = None;
         }
+        if let Ok(mut guard) = self.strata.try_lock() {
+            if let Some(s) = guard.as_mut() {
+                s.parar_blocking();
+            }
+            *guard = None;
+        }
+        // O job que baixa um modelo do Strata roda fora do Job do app (o
+        // Strata o destaca de propósito): fechar o app o cancela, e abrir de
+        // novo retoma de onde parou.
+        if self.strata_baixando.swap(false, Ordering::SeqCst) {
+            crate::commands_strata::cancelar_download_blocking(self);
+        }
         if let Ok(mut guard) = self.agenticow.try_lock() {
             if let Some(h) = guard.as_mut() {
                 h.parar_bloqueando();
@@ -412,6 +442,7 @@ impl AppState {
             &*self.server_pid,
             &self.decisor_local_pid,
             &self.ninerouter_pid,
+            &self.strata_pid,
             &self.agenticow_pid,
             &self.gateway_pid,
             &*self.rpc_pid,

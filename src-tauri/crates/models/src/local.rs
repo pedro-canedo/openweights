@@ -32,6 +32,19 @@ pub struct LocalArtifact {
     pub files: Vec<PathBuf>,
 }
 
+/// Arquivo que tira uma pasta de primeiro nível da biblioteca da varredura.
+///
+/// Existe para a pasta de dados do Strata (`<modelos>/Strata`): ela tem
+/// modelos (`.strata` e alguns GGUF) e downloads parciais (`.part`) que são
+/// do Strata — listá-los como modelos do llama.cpp, ou retomar os `.part`
+/// como downloads do app, quebraria os dois.
+pub const MARCA_NAO_VARRER: &str = ".openweights-nao-varrer";
+
+/// A pasta de primeiro nível é de outro programa?
+pub fn fora_da_biblioteca(dir: &Path) -> bool {
+    dir.join(MARCA_NAO_VARRER).is_file()
+}
+
 /// Varre a biblioteca local: a raiz, cada `<autor>/<repo>` e as subpastas
 /// dentro dele.
 pub fn scan_local(models_dir: &Path) -> Vec<LocalArtifact> {
@@ -42,7 +55,7 @@ pub fn scan_local(models_dir: &Path) -> Vec<LocalArtifact> {
         return out;
     };
     for author in authors.flatten() {
-        if !author.path().is_dir() {
+        if !author.path().is_dir() || fora_da_biblioteca(&author.path()) {
             continue;
         }
         let author_name = author.file_name().to_string_lossy().into_owned();
@@ -188,6 +201,17 @@ mod tests {
                 .ends_with("UD-Q2_K_XL/Flash-UD-Q2_K_XL-00001-of-00002.gguf")
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_pasta_do_strata_fica_fora() {
+        let dir = tempfile::tempdir().unwrap();
+        let strata = dir.path().join("Strata").join("models").join("qwen36");
+        std::fs::create_dir_all(&strata).unwrap();
+        std::fs::write(strata.join("Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf"), b"GGUF").unwrap();
+        assert_eq!(scan_local(dir.path()).len(), 1);
+        std::fs::write(dir.path().join("Strata").join(MARCA_NAO_VARRER), b"").unwrap();
+        assert!(scan_local(dir.path()).is_empty());
     }
 
     #[test]

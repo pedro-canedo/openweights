@@ -1,0 +1,1 @@
+{"schema_version": 1, "event": "failed", "at": 1797357898.8682957, "exit_code": 5, "error": {"message": "cannot read run config (JSONDecodeError)"}}

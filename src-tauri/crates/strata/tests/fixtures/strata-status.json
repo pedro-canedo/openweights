@@ -1,0 +1,129 @@
+{
+ "summary": "Strata is not running; installed: inkling-2-mini-sq-10",
+ "running": [],
+ "install": {
+  "running": false,
+  "started": "2026-12-15 14:58:35",
+  "model": "SQ-10",
+  "family": "inkling-2-mini",
+  "log": "C:\\Users\\voce\\OpenWeights\\strata\\inst\\.strata-mcp\\setup.log",
+  "step": "7/7: writing the start script",
+  "label": "Saving the model's settings",
+  "phase": "settings",
+  "parts": [
+   {
+    "kind": "model",
+    "name": "Model files",
+    "state": "done",
+    "done_gb": 10.472,
+    "total_gb": 10.472,
+    "files_done": 1,
+    "files_total": 1
+   },
+   {
+    "kind": "vision",
+    "name": "Picture reader",
+    "state": "done",
+    "done_gb": 0.637,
+    "total_gb": 0.637,
+    "files_done": 1,
+    "files_total": 1
+   }
+  ],
+  "exit_code": 0,
+  "finished": "2026-12-15 14:58:39",
+  "result": "installed",
+  "last_lines": [
+   "  [ok] drafter: DFlash 2 (dflash2.safetensors) already downloaded",
+   "  [ok] model file: C:\\Users\\voce\\OpenWeights\\strata\\Strata-data\\models\\inkling-2-mini\\Inkling-2-Mini-SQ-10.strata",
+   "=== Step 6: preparing the model for Strata ===",
+   "  [ok] tokenizer: C:\\Users\\voce\\OpenWeights\\strata\\Strata-data\\packs\\inkling-2-mini-sq-10\\tokenizer",
+   "=== Step 7: writing the start script ===",
+   "  [ok] images: Inkling-2-Mini reads pictures on the GPU (about 1.1 GB of VRAM while it reads, put on the card with the first picture and taken off after 2 minutes without one; a fraction of a second per picture)",
+   "  [ok] start script: run-inkling-2-mini-sq-10.bat",
+   "All set.",
+   "  API (OpenAI):     http://127.0.0.1:8080/v1   (any API key; model name: anything)",
+   "  API (Anthropic):  http://127.0.0.1:8080/v1/messages",
+   "  Next time:        just run START-HERE.bat (or run-inkling-2-mini-sq-10.bat) - it starts right away",
+   "strata-mcp: setup ended with exit code 0"
+  ]
+ },
+ "installed": {
+  "strata_folder": "C:\\Users\\voce\\OpenWeights\\strata\\inst",
+  "data_folder": "C:\\Users\\voce\\OpenWeights\\strata\\Strata-data",
+  "data_folder_exists": true,
+  "python_env": false,
+  "engine": {
+   "folder": null,
+   "version": null
+  },
+  "models": [
+   {
+    "model": "inkling-2-mini-sq-10",
+    "config": "strata-inkling-2-mini-sq-10.json",
+    "model_name": "inkling-2-mini-sq-10",
+    "context": 131072,
+    "kv": null,
+    "images": "on",
+    "port": 8080,
+    "host": "127.0.0.1",
+    "gpu": 0,
+    "gpu_roles": null,
+    "api_key_set": false,
+    "low_ram": false,
+    "start_script": "run-inkling-2-mini-sq-10.bat",
+    "ready": true,
+    "missing_files": [],
+    "parts_missing": 0,
+    "settings_epoch": {
+     "stale": false,
+     "refresh": false,
+     "why": null
+    },
+    "disk_gb": 11.11,
+    "disk_bytes": 11108077568,
+    "shared_bytes": 0,
+    "removable_gb": 11.11,
+    "kept_files": 0,
+    "update": null,
+    "last_used": "2026-12-15 14:58"
+   }
+  ],
+  "usage": {
+   "models": {
+    "inkling-2-mini-sq-10": {
+     "bytes": 11108077568,
+     "gb": 11.11,
+     "files": 2,
+     "shared_bytes": 0
+    }
+   },
+   "shared_bytes": 0,
+   "shared_gb": 0.0,
+   "total_bytes": 11108077568,
+   "total_gb": 11.11
+  },
+  "downloads": [
+   {
+    "folder": "C:\\Users\\voce\\OpenWeights\\strata\\Strata-data\\models\\inkling-2-mini",
+    "size_gb": 11.7,
+    "complete": false,
+    "downloading": false
+   }
+  ],
+  "prepared": [
+   {
+    "folder": "C:\\Users\\voce\\OpenWeights\\strata\\Strata-data\\packs\\inkling-2-mini-sq-10",
+    "size_gb": 0.0
+   }
+  ],
+  "draft_layer": false
+ },
+ "hardware": {
+  "note": "removido da fixture"
+ },
+ "recommendation": {
+  "family": "qwen",
+  "model": "IQ3_S"
+ }
+}

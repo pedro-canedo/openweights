@@ -1,0 +1,2 @@
+# O feed do Strata é assinado byte a byte: nenhuma conversão de fim de linha.
+src-tauri/crates/strata/tests/fixtures/** binary

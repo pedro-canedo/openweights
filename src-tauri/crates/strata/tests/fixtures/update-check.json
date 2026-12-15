@@ -1,0 +1,77 @@
+{
+ "schema_version": 1,
+ "ok": true,
+ "feed": {
+  "source": "https://github.com/Niko1221/Strata/releases/latest/download/strata-feed.json",
+  "sequence": 156,
+  "channel": "stable",
+  "key_id": "5d1bc23abbeffd0d",
+  "generated_at": "2026-12-14T08:49:49Z",
+  "trusted_by": "built-in keys"
+ },
+ "engine": {
+  "installed": null,
+  "offered": {
+   "version": "0.1.73",
+   "platform": "windows-x86_64",
+   "backend": "cuda",
+   "variant": "cuda13",
+   "archs": [
+    "sm_75",
+    "sm_86",
+    "sm_89",
+    "sm_120",
+    "compute_120"
+   ],
+   "min_driver": {
+    "nvidia": "580.65"
+   },
+   "min_runtime": null,
+   "build_id": "5fc48465d8f7+cuda13.0",
+   "size": 513439435,
+   "installed_bytes": 766522708,
+   "format": "tar.gz",
+   "url": "https://github.com/Niko1221/Strata/releases/download/v0.2.25/strata-engine-0.1.73-windows-x86_64-cuda-cuda13.tar.gz",
+   "sha256": "565f9ef08481ea807edc19f9ea6f9b30356758089c0eb2bf6265e84c3379b186",
+   "manifest_sha256": "1ad0f33dbd81979715213d12f189ea67ec01c59887d0d1e73fa2a1c8f50d7f0e"
+  },
+  "reasons": [
+   "0.1.73 linux-x86_64-cuda-cuda12 is for linux-x86_64, this PC is windows-x86_64",
+   "0.1.73 linux-x86_64-cuda-cuda13 is for linux-x86_64, this PC is windows-x86_64",
+   "0.1.73 linux-x86_64-hip-halo is for linux-x86_64, this PC is windows-x86_64",
+   "0.1.73 linux-x86_64-hip-rx6000 is for linux-x86_64, this PC is windows-x86_64",
+   "0.1.73 linux-x86_64-hip-rx7900 is for linux-x86_64, this PC is windows-x86_64",
+   "0.1.73 linux-x86_64-hip-rx9070 is for linux-x86_64, this PC is windows-x86_64",
+   "0.1.73 linux-x86_64-sycl is for linux-x86_64, this PC is windows-x86_64",
+   "0.1.73 macos-arm64-metal is for macos-arm64, this PC is windows-x86_64",
+   "0.1.73 windows-x86_64-hip-rdna2 is a hip engine, this PC needs cuda",
+   "0.1.73 windows-x86_64-hip-rdna3 is a hip engine, this PC needs cuda",
+   "0.1.73 windows-x86_64-hip-rx9070 is a hip engine, this PC needs cuda",
+   "0.1.73 windows-x86_64-sycl is a sycl engine, this PC needs cuda"
+  ],
+  "status": "install",
+  "download_bytes": 513439435,
+  "previous": null,
+  "pinned": null,
+  "problem": null
+ },
+ "shape_engines": [],
+ "control": {
+  "installed": "0.1.80",
+  "offered": "0.1.80",
+  "status": "current",
+  "download_bytes": 63731451
+ },
+ "app": {
+  "installed": null,
+  "offered": "0.2.31",
+  "status": "unknown-installed",
+  "notes": "",
+  "download_bytes": 104591822
+ },
+ "serving": [],
+ "hardware": {
+  "backend": "cuda",
+  "platform": "windows-x86_64"
+ }
+}

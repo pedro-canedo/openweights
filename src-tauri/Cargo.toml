@@ -85,6 +85,7 @@ lr_providers = { path = "crates/providers" }
 lr_nodejs = { path = "crates/nodejs" }
 lr_fetch = { path = "crates/fetch" }
 lr_ninerouter = { path = "crates/ninerouter" }
+lr_strata = { path = "crates/strata" }
 lr_agenticow = { path = "crates/agenticow" }
 lr_pty = { path = "crates/pty" }
 # Conferir os bancos da casa do OwCLI (`owcli_casa`); a mesma versão do lr_store.

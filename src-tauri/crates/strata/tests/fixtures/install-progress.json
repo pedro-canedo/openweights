@@ -1,0 +1,56 @@
+{
+ "summary": "an install is running: 5/7: downloading Inkling-2-Mini SQ-15, downloading model files 14%",
+ "install": {
+  "running": true,
+  "started": "2026-12-15 15:04:40",
+  "model": "SQ-15",
+  "family": "inkling-2-mini",
+  "log": "C:\\Users\\voce\\OpenWeights\\strata\\instalacao\\.strata-mcp\\setup.log",
+  "step": "5/7: downloading Inkling-2-Mini SQ-15",
+  "download": {
+   "file": "model files",
+   "done_gb": 2.2,
+   "total_gb": 14.985,
+   "remaining_gb": 12.785,
+   "percent": 14
+  },
+  "label": "Downloading the model files",
+  "phase": "download",
+  "parts": [
+   {
+    "kind": "model",
+    "name": "Model files",
+    "state": "downloading",
+    "done_gb": 2.2,
+    "total_gb": 14.348,
+    "files_done": 0,
+    "files_total": 1
+   },
+   {
+    "kind": "vision",
+    "name": "Picture reader",
+    "state": "waiting",
+    "done_gb": 0.0,
+    "total_gb": 0.637,
+    "files_done": 0,
+    "files_total": 1
+   }
+  ],
+  "result": "running",
+  "last_lines": [
+   "  5) UD-Q4_K_XL Unsloth Dynamic ~4.5-bit GGUF: high-quality GGUF for 16–24 GiB GPUs or hybrid RAM (basic support); DFlash 2 drafter; download 18.2 GB   <- fits in VRAM + RAM (zero SSD spill)",
+   "  [ok] size: SQ-15",
+   "  [ok] context: 131072 tokens",
+   "  [ok] images: on (Inkling-2-Mini-Vision-v2.strata, 0.64 GB lossless BF16)",
+   "=== Step 3: Python packages ===",
+   "  [ok] numpy, jinja2, regex, pyyaml, tqdm, requests, cmake, ninja, pillow, psutil, textual (the screens): bundled with the app",
+   "=== Step 4: the Inkling-2-Mini engine ===",
+   "  [ok] gguf-py 3cf0325 (the NVFP4-local converter)",
+   "  [ok] engine for Inkling-2-Mini: 0.1.73 in C:\\Users\\voce\\OpenWeights\\strata\\components\\shapes\\inkling2\\engine\\0.1.73-windows-x86_64-cuda-cuda13",
+   "  [ok] engine: C:\\Users\\voce\\OpenWeights\\strata\\components\\shapes\\inkling2\\engine\\0.1.73-windows-x86_64-cuda-cuda13\\strata-inkling.exe",
+   "=== Step 5: downloading Inkling-2-Mini SQ-15 ===",
+   "  Inkling-2-Mini-SQ-15.strata:   2.20 / 14.35 GB (15%)"
+  ]
+ },
+ "follow": "call strata_install again for progress, or strata_logs source=setup for the full output"
+}

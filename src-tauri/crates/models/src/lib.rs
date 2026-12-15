@@ -28,7 +28,7 @@ pub use download::{
 };
 pub use gguf_local::{GGML_TYPE_PQ2_0, LocalGgufMeta, expert_slot_bytes, read_local_meta};
 pub use hf::{BaseConfig, GgufRepoMeta, HfAccess, HfClient, HfIdentity, HfWhoami, SortBy};
-pub use local::{LocalArtifact, scan_local};
+pub use local::{LocalArtifact, MARCA_NAO_VARRER, fora_da_biblioteca, scan_local};
 pub use oauth::{HfSession, Login, OauthClient, refresh as oauth_refresh};
 
 pub const HF_BASE: &str = "https://huggingface.co";

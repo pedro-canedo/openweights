@@ -21,6 +21,7 @@ use crate::state::AppState;
 pub const LOCAL: &str = "openweights";
 pub const OPENROUTER: &str = "openrouter";
 pub const NINEROUTER: &str = "ninerouter";
+pub const STRATA: &str = "strata";
 
 /// Uma fonte de modelos, com o que um agente precisa para falar com ela.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -61,6 +62,10 @@ pub struct EstadoDasFontes {
     pub openrouter_favorites: usize,
     pub ninerouter_installed: bool,
     pub ninerouter_running: bool,
+    /// O Strata está preparado (programa instalado).
+    pub strata_installed: bool,
+    /// Há um modelo do Strata no ar.
+    pub strata_running: bool,
 }
 
 pub fn estado_das_fontes(state: &AppState) -> EstadoDasFontes {
@@ -74,6 +79,8 @@ pub fn estado_das_fontes(state: &AppState) -> EstadoDasFontes {
         openrouter_favorites: cfg.open_router.favorites.len(),
         ninerouter_installed: cfg.nine_router.installed,
         ninerouter_running: state.ninerouter_pid.load(Ordering::SeqCst) != 0,
+        strata_installed: lr_strata::control::encontrar(&state.strata_layout).is_some(),
+        strata_running: state.strata_pid.load(Ordering::SeqCst) != 0,
     }
 }
 
@@ -163,6 +170,23 @@ pub async fn fontes(state: &AppState) -> Vec<Fonte> {
         }),
         Ok(_) => {}
         Err(e) => log::info!("catálogo sem a fonte local ({e}); seguindo com as remotas"),
+    }
+
+    // O Strata: o modelo no ar, quando pronto. Vem logo depois da local — é
+    // a máquina pensando, e o OwCLI escolhe o primeiro como padrão.
+    if let Some(s) = crate::commands_strata::fonte(state).await {
+        fontes.push(Fonte {
+            id: STRATA,
+            nome: "Strata",
+            base_url: s.url,
+            chave: Some(s.chave),
+            modelos: vec![ModeloDaFonte {
+                id: s.modelo,
+                janela: s.janela,
+                esforcos: Vec::new(),
+                raciocinio: false,
+            }],
+        });
     }
 
     let cfg = crate::commands_providers::load_config(state);

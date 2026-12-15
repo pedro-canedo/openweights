@@ -1,0 +1,24 @@
+[package]
+name = "lr_strata"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Instala, atualiza e supervisiona o Strata (motor de MoEs grandes) de forma isolada"
+
+[dependencies]
+lr_fetch = { path = "../fetch" }
+lr_proc = { path = "../proc" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+log.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+# Ed25519 da assinatura do feed: o `ring` já vem pela árvore (rustls).
+ring = "0.17"
+base64 = "0.22"
+getrandom = "0.3"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

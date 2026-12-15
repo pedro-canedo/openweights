@@ -36,6 +36,7 @@ fn prefixo(fonte: &Fonte) -> &'static str {
     match fonte.id {
         catalogo::LOCAL => "local",
         catalogo::OPENROUTER => "openrouter",
+        catalogo::STRATA => "strata",
         _ => "ninerouter",
     }
 }

@@ -12,6 +12,7 @@ mod commands_jev;
 mod commands_owcli;
 mod commands_power;
 mod commands_providers;
+mod commands_strata;
 mod commands_terminal;
 mod commands_tuning;
 mod comparison;
@@ -122,6 +123,10 @@ fn main() {
             // O coletor das estatísticas de serviço: cada tick pega o
             // estado pelo handle, então só pode nascer DEPOIS do manage.
             serve_stats::spawn_loop(app.handle().clone());
+            // Strata: um download que segue de outra sessão volta a aparecer, e
+            // a atualização automática (se ligada) roda com o app já aberto.
+            commands_strata::retomar_acompanhamento(app.handle());
+            commands_strata::atualizar_no_boot(app.handle());
 
             // Quem já usa o OwCLI tem o gateway de pé desde o boot — o `owcli`
             // do terminal do sistema pode estar esperando.
@@ -331,6 +336,24 @@ fn main() {
             commands_providers::ninerouter_open_panel,
             commands_providers::ninerouter_models,
             commands_providers::ninerouter_uninstall,
+            commands_strata::strata_estado,
+            commands_strata::strata_preparar,
+            commands_strata::strata_verificar_atualizacao,
+            commands_strata::strata_atualizar,
+            commands_strata::strata_catalogo,
+            commands_strata::strata_status,
+            commands_strata::strata_instalados,
+            commands_strata::strata_plano,
+            commands_strata::strata_baixar,
+            commands_strata::strata_andamento,
+            commands_strata::strata_cancelar,
+            commands_strata::strata_examinar,
+            commands_strata::strata_remover,
+            commands_strata::strata_servir,
+            commands_strata::strata_parar,
+            commands_strata::strata_log,
+            commands_strata::strata_desinstalar,
+            commands_strata::strata_auto_update,
             commands_providers::gateway_status,
             commands_providers::gateway_config_set,
             commands_providers::gateway_install,

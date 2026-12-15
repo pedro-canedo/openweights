@@ -29,6 +29,28 @@ pub const NINEROUTER_DEFAULT_PORT: u16 = 20128;
 pub struct ProvidersConfig {
     pub open_router: OpenRouterConfig,
     pub nine_router: NineRouterConfig,
+    pub strata: StrataConfig,
+}
+
+/// O Strata (motor de MoEs grandes). Porta e chave não ficam aqui: mudam a
+/// cada subida e quem as conhece é o processo em execução.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StrataConfig {
+    /// O app atualiza o Strata (programa e motor) sozinho quando sai versão
+    /// nova. Ligado por padrão: o Strata solta correções a cada poucos dias.
+    pub auto_update: bool,
+    /// O último modelo servido, para "continuar de onde parou".
+    pub last_model: String,
+}
+
+impl Default for StrataConfig {
+    fn default() -> Self {
+        Self {
+            auto_update: true,
+            last_model: String::new(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -101,6 +123,8 @@ pub enum EndpointError {
     NotInstalled,
     #[error("o servidor local não está no ar")]
     LocalDown,
+    #[error("o Strata não está no ar")]
+    StrataDown,
 }
 
 impl ProvidersConfig {
@@ -158,6 +182,9 @@ impl ProvidersConfig {
                     ],
                 })
             }
+
+            // Porta e chave vêm do processo em execução: quem resolve é o app.
+            ProviderId::Strata => Err(EndpointError::StrataDown),
 
             ProviderId::NineRouter => {
                 let cfg = &self.nine_router;

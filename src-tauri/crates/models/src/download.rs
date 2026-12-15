@@ -376,7 +376,9 @@ fn recover_jobs(models_dir: &Path) -> BTreeMap<String, Job> {
         return jobs;
     };
     for author in authors.flatten() {
-        if !author.path().is_dir() {
+        // Os `.part` do Strata são dele: retomá-los aqui corromperia o
+        // download que o próprio Strata retoma.
+        if !author.path().is_dir() || crate::local::fora_da_biblioteca(&author.path()) {
             continue;
         }
         let author_name = author.file_name().to_string_lossy().into_owned();

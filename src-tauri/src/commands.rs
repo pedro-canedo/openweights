@@ -1633,6 +1633,8 @@ pub(crate) async fn start_engine(app: &AppHandle, state: &AppState) -> CmdResult
             });
         }
 
+        // Um motor por vez na placa: o Strata conta com ela inteira.
+        crate::commands_strata::liberar_para_o_llama(app, state).await;
         let gpu_start = crate::gpu_lease::Guard::new("server-start")?;
         let mut cfg = lr_engine::ServerConfig::new(exe, state.models_dir.clone(), port);
         if lan {

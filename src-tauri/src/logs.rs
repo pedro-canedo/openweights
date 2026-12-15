@@ -22,6 +22,7 @@ const MAX_LINHA: usize = 4000;
 pub const SERVIDOR: &str = "servidor";
 pub const DECISOR: &str = "decisor";
 pub const NINEROUTER: &str = "9router";
+pub const STRATA: &str = "strata";
 pub const GATEWAY: &str = "gateway";
 pub const APP: &str = "app";
 

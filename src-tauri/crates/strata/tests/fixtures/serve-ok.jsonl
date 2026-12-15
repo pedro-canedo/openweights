@@ -1,0 +1,2 @@
+{"schema_version": 1, "event": "starting", "at": 1797357909.532399, "profile": null, "model_id": "inkling-2-mini-sq-10", "pid": 29104}
+{"schema_version": 1, "event": "ready", "at": 1797357912.420419, "instance_id": "897003180c294be185471a7d0ad5ec8a", "pid": 29104, "api_url": "http://127.0.0.1:18634", "bound_host": "127.0.0.1", "bound_port": 18634, "model_id": "inkling-2-mini-sq-10", "model_state": "ready", "api_state": "ready"}

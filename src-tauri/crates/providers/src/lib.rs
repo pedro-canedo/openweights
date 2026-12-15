@@ -15,7 +15,7 @@ pub mod openrouter;
 
 pub use config::{
     EndpointError, NINEROUTER_DEFAULT_PORT, NineRouterConfig, OPENROUTER_BASE_URL,
-    OpenRouterConfig, ProvidersConfig, ResolvedEndpoint,
+    OpenRouterConfig, ProvidersConfig, ResolvedEndpoint, StrataConfig,
 };
 pub use jev::{
     ClienteJev, JEV_MODELO_PADRAO, JevError, Pergunta, RespostaJev, RespostasJev, UsoJev,

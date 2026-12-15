@@ -25,6 +25,9 @@ pub enum ProviderId {
     NineRouter,
     /// OpenRouter (remoto, por chave de API).
     OpenRouter,
+    /// Strata local (motor de MoEs grandes, instalado e supervisionado pelo
+    /// app). O nome do modelo é o id do Strata (`inkling-2-mini-sq-10`).
+    Strata,
 }
 
 impl ProviderId {
@@ -35,6 +38,7 @@ impl ProviderId {
             Self::Local => None,
             Self::NineRouter => Some("9router"),
             Self::OpenRouter => Some("openrouter"),
+            Self::Strata => Some("strata"),
         }
     }
 
@@ -42,6 +46,7 @@ impl ProviderId {
         match s {
             "9router" => Some(Self::NineRouter),
             "openrouter" => Some(Self::OpenRouter),
+            "strata" => Some(Self::Strata),
             _ => None,
         }
     }
@@ -52,6 +57,7 @@ impl ProviderId {
             Self::Local => "local",
             Self::NineRouter => "9router",
             Self::OpenRouter => "openrouter",
+            Self::Strata => "strata",
         }
     }
 }
@@ -106,6 +112,14 @@ impl ModelRef {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_strata_reference_keeps_the_strata_id() {
+        let r = ModelRef::parse("strata:inkling-2-mini-sq-10");
+        assert_eq!(r.provider, ProviderId::Strata);
+        assert_eq!(r.model, "inkling-2-mini-sq-10");
+        assert_eq!(r.to_ref_string(), "strata:inkling-2-mini-sq-10");
+    }
 
     #[test]
     fn a_bare_model_name_is_a_local_model() {
