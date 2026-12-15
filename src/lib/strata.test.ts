@@ -12,6 +12,7 @@ import {
   tamanhoSugerido,
   type Catalogo,
 } from "./strata";
+import { ordenarPorMotor } from "./motor";
 
 // O catálogo que o `strata_models` devolveu de verdade (RTX 3090), o mesmo
 // que os testes do crate `lr_strata` leem.
@@ -131,5 +132,12 @@ describe("duracao", () => {
   it("segundos e minutos", () => {
     expect(duracao(42)).toBe("42 s");
     expect(duracao(65)).toBe("1 min 05 s");
+  });
+});
+
+describe("motor padrão no seletor do chat", () => {
+  it("o motor escolhido vem primeiro, cada grupo na sua ordem", () => {
+    expect(ordenarPorMotor(["a.gguf", "b.gguf"], ["strata:x"], "llama")).toEqual(["a.gguf", "b.gguf", "strata:x"]);
+    expect(ordenarPorMotor(["a.gguf", "b.gguf"], ["strata:x"], "strata")).toEqual(["strata:x", "a.gguf", "b.gguf"]);
   });
 });

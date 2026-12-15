@@ -919,7 +919,6 @@
     "stepMachine": "Your computer",
     "stepEngine": "The engine",
     "stepModel": "First model",
-    "engineHint": "The AI engine (llama.cpp) is what runs the models. It is downloaded once, verified before it runs, and lives in an app folder.",
     "installEngine": "Install the engine",
     "modelTitle": "Choose your first model",
     "startHere": "Recommended to start",
@@ -936,9 +935,7 @@
     "pickInDiscover": "Pick in Discover",
     "skip": "Skip for now",
     "gpuSummary": "You can run models up to ~{{size}} entirely on your GPU.",
-    "cpuSummary": "No dedicated GPU: small models will run on the CPU.",
-    "strataHint": "This machine can also run giant models on the Strata engine, which splits the model across the card, RAM and SSD.",
-    "strataLink": "See Strata's models"
+    "cpuSummary": "No dedicated GPU: small models will run on the CPU."
   },
   "workspace": {
     "add": "Add folder",
@@ -2309,6 +2306,22 @@
       "gateway": "Gateway",
       "app": "App"
     }
+  },
+  "motor": {
+    "label": "Default engine",
+    "llamaHint": "llama.cpp: runs GGUF models on any machine, on the card, the CPU or both.",
+    "strataHint": "Strata: runs giant MoEs split across the card, RAM and SSD.",
+    "settingsHint": "Where the app starts from: the Discover catalog, which models come first in the chat, and the suggestions. The card switches engines on its own based on the conversation's model.",
+    "chooseTitle": "Pick the engine",
+    "chooseHint": "You can switch later at the top of the sidebar.",
+    "llamaCard": "Runs GGUF models on any machine: on the card, the CPU or both. The engine is downloaded once, checked before it runs, and kept in a folder of the app.",
+    "strataCard": "Runs giant MoEs (Qwen4-35B-A3B, Inkling 2 Mini, Hy4-Flash) by splitting the model across the card, RAM and SSD. Needs an NVIDIA, AMD or Intel Arc card, or a Mac with Apple Silicon.",
+    "strataNeeds": "Worth it with a 12 GB card and 32 GB of RAM or more.",
+    "installStrata": "Prepare Strata",
+    "strataReady": "Strata is ready.",
+    "strataModelHint": "The sizes Strata itself recommends for this machine. The download is large: the app tells you when it ends, and you can use the rest meanwhile.",
+    "prepareFailed": "Strata could not be prepared. Try again or pick llama.cpp.",
+    "strataPreparing": "Preparing Strata"
   },
   "strata": {
     "title": "Giant models on your PC",

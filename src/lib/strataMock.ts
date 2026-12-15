@@ -55,9 +55,9 @@ const catalogo = {
       experimental: false,
       images: true,
       sizes: [
-        { model: "SQ-10", id: "inkling-2-mini-sq-10", about: "the smallest build", download_gb: 11.7, ram_needed_gb: 14, experimental: false, images: true, on_this_pc: "fits", installed: false },
-        { model: "SQ-15", id: "inkling-2-mini-sq-15", about: "balanced", download_gb: 15.5, ram_needed_gb: 18, experimental: false, images: true, on_this_pc: "fits", installed: false },
-        { model: "SQ-20", id: "inkling-2-mini-sq-20", about: "closest to the full model", download_gb: 20.6, ram_needed_gb: 24, experimental: false, images: true, on_this_pc: "may run slower", installed: false },
+        { model: "SQ-10", id: "inkling-2-mini-sq-10", about: "the smallest build", download_gb: 11.7, ram_needed_gb: 14, experimental: false, images: true, on_this_pc: "fits", installed: false, inkling: { recommended: false } },
+        { model: "SQ-15", id: "inkling-2-mini-sq-15", about: "balanced", download_gb: 15.5, ram_needed_gb: 18, experimental: false, images: true, on_this_pc: "fits", installed: false, inkling: { recommended: true } },
+        { model: "SQ-20", id: "inkling-2-mini-sq-20", about: "closest to the full model", download_gb: 20.6, ram_needed_gb: 24, experimental: false, images: true, on_this_pc: "may run slower", installed: false, inkling: { recommended: false } },
       ],
     },
     {
@@ -67,8 +67,8 @@ const catalogo = {
       experimental: false,
       images: false,
       sizes: [
-        { model: "Compact", id: "qwen4-35b-a3b-compact", about: "", download_gb: 38.3, ram_needed_gb: 40, experimental: false, images: false, on_this_pc: "may run slower", installed: false },
-        { model: "Ultra", id: "qwen4-35b-a3b-ultra", about: "", download_gb: 50.7, ram_needed_gb: 56, experimental: false, images: false, on_this_pc: "may run slower", installed: false },
+        { model: "Compact", id: "qwen4-35b-a3b-compact", about: "", download_gb: 38.3, ram_needed_gb: 40, experimental: false, images: false, on_this_pc: "fits", installed: false, qwen4: { recommended: true, warnings: [] } },
+        { model: "Ultra", id: "qwen4-35b-a3b-ultra", about: "", download_gb: 50.7, ram_needed_gb: 56, experimental: false, images: false, on_this_pc: "fits", installed: false, qwen4: { recommended: false, warnings: ["Ultra is bigger than this PC's memory suits (the rule recommends Compact)."] } },
       ],
     },
     {

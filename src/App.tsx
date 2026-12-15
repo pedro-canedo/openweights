@@ -17,6 +17,7 @@ import StatusBar from "./components/StatusBar";
 import DownloadsPanel from "./components/DownloadsPanel";
 import GenerationPanel from "./components/GenerationPanel";
 import Onboarding from "./components/Onboarding";
+import SeletorDeMotor from "./components/SeletorDeMotor";
 import NavConversations from "./components/NavConversations";
 import UpdateBadge from "./components/UpdateBadge";
 import { OwMark, OwWordmark } from "./components/OpenWeightsLogo";
@@ -342,6 +343,14 @@ export default function App() {
               </svg>
             </button>
           </div>
+
+          {/* O motor padrão, sempre à vista (some com a barra recolhida: não
+              cabe em 56 px, e a escolha continua nas Configurações). */}
+          {!recolhida && (
+            <div className="px-3 pb-3">
+              <SeletorDeMotor />
+            </div>
+          )}
 
           {/* Recolhida, o botão de reabrir vira o primeiro item da coluna:
               no cabeçalho ele disputaria os 56 px com a marca. */}

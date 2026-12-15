@@ -15,6 +15,7 @@ import { useTranslation } from "react-i18next";
 import type { ModelSummary } from "../lib/types";
 import { searchModels, type SearchSort } from "../lib/api";
 import { errorMessage } from "../lib/serverSession";
+import { getMotor, subscribeMotor } from "../lib/motor";
 import ModelListItem from "../components/discover/ModelListItem";
 import ModelDetail from "../components/discover/ModelDetail";
 import { Split } from "../components/ui/Split";
@@ -71,6 +72,8 @@ export default function Discover() {
   const [fonte, setFonteState] = useState<Fonte>(() =>
     localStorage.getItem("ow.discover.fonte") === "strata" ? "strata" : "hf",
   );
+  // Trocar o motor padrão (barra lateral) troca o catálogo aberto.
+  useEffect(() => subscribeMotor(() => setFonteState(getMotor() === "strata" ? "strata" : "hf")), []);
   const setFonte = (f: Fonte) => {
     setFonteState(f);
     localStorage.setItem("ow.discover.fonte", f);

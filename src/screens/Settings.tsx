@@ -32,6 +32,7 @@ import Icon from "../components/ui/Icon";
 import { CopyValue } from "../components/ui/Copy";
 import EngineCard from "../components/settings/EngineCard";
 import StrataSettingsCard from "../components/strata/StrataSettingsCard";
+import SeletorDeMotor from "../components/SeletorDeMotor";
 import OwcliNoTerminalCard from "../components/settings/OwcliNoTerminal";
 import ConfigBackupCard from "../components/settings/ConfigBackup";
 
@@ -64,6 +65,9 @@ export default function Settings() {
     <Page icon="tune" title={t("settings.title")} subtitle={t("interface.settingsSubtitle")}>
       <div className="settings-layout">
       <div className="settings-engine flex flex-col gap-4">
+      <Card title={t("motor.label")} hint={t("motor.settingsHint")}>
+        <SeletorDeMotor className="max-w-xs" />
+      </Card>
       <EngineCard />
       <StrataSettingsCard />
       </div>

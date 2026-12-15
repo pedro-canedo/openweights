@@ -59,6 +59,7 @@ import MessageList, { type UiMessage } from "../components/chat/MessageList";
 import ModelSelect from "../components/chat/ModelSelect";
 import ContextMeter from "../components/chat/ContextMeter";
 import { strataInstalados } from "../lib/strata";
+import { ordenarPorMotor } from "../lib/motor";
 import ParamsPanel from "../components/chat/ParamsPanel";
 
 /**
@@ -98,19 +99,22 @@ async function loadModelOptions(): Promise<string[]> {
       (!localOk || local.some((n) => matchServerModel(n, [id]) === id)),
   );
 
-  const out = [...visiveis];
+  const gguf = [...visiveis];
   for (const name of local) {
     // O id do Router pode ser o nome sem `.gguf` — não duplicar o modelo.
-    if (!visiveis.includes(matchServerModel(name, visiveis))) out.push(name);
+    if (!visiveis.includes(matchServerModel(name, visiveis))) gguf.push(name);
   }
 
-  // Os modelos do Strata: também rodam nesta máquina, então vêm logo depois
-  // dos GGUF. A lista sai dos arquivos do Strata, sem abrir o Python.
+  // Os modelos do Strata também rodam nesta máquina: ficam junto dos GGUF,
+  // antes ou depois deles conforme o motor padrão. A lista sai dos arquivos
+  // do Strata, sem abrir o Python.
+  const doStrata: string[] = [];
   try {
-    for (const m of await strataInstalados()) out.push(joinModelRef("strata", m.id));
+    for (const m of await strataInstalados()) doStrata.push(joinModelRef("strata", m.id));
   } catch {
     // Strata não preparado: nada a listar
   }
+  const out = ordenarPorMotor(gguf, doStrata);
 
   // Modelos remotos entram como referência com prefixo (`openrouter:x/y`),
   // que é o que o resto do app usa para saber para onde mandar a conversa.

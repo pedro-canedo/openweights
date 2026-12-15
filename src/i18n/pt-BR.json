@@ -919,7 +919,6 @@
     "stepMachine": "Seu computador",
     "stepEngine": "O motor",
     "stepModel": "Primeiro modelo",
-    "engineHint": "O motor de IA (llama.cpp) é o que roda os modelos. Ele é baixado uma vez, verificado antes de rodar, e fica numa pasta do app.",
     "installEngine": "Instalar o motor",
     "modelTitle": "Escolha o seu primeiro modelo",
     "startHere": "Recomendado para começar",
@@ -936,9 +935,7 @@
     "pickInDiscover": "Escolher em Descobrir",
     "skip": "Pular por agora",
     "gpuSummary": "Você pode rodar modelos de até ~{{size}} inteiramente na GPU.",
-    "cpuSummary": "Sem GPU dedicada: modelos pequenos rodarão no processador.",
-    "strataHint": "Esta máquina também aguenta modelos gigantes pelo motor Strata, que reparte o modelo entre a placa, a RAM e o SSD.",
-    "strataLink": "Ver os modelos do Strata"
+    "cpuSummary": "Sem GPU dedicada: modelos pequenos rodarão no processador."
   },
   "workspace": {
     "add": "Adicionar pasta",
@@ -2309,6 +2306,22 @@
       "gateway": "Gateway",
       "app": "App"
     }
+  },
+  "motor": {
+    "label": "Motor padrão",
+    "llamaHint": "llama.cpp: roda modelos GGUF em qualquer máquina, na placa, na CPU ou nas duas.",
+    "strataHint": "Strata: roda MoEs gigantes repartidos entre a placa, a RAM e o SSD.",
+    "settingsHint": "Por onde o app começa: o catálogo do Descobrir, os modelos que vêm primeiro no chat e as sugestões. A placa troca de motor sozinha pelo modelo da conversa.",
+    "chooseTitle": "Escolha o motor",
+    "chooseHint": "Dá para trocar depois, no topo da barra lateral.",
+    "llamaCard": "Roda modelos GGUF em qualquer máquina: na placa, na CPU ou nas duas. O motor é baixado uma vez, verificado antes de rodar, e fica numa pasta do app.",
+    "strataCard": "Roda MoEs gigantes (Qwen4-35B-A3B, Inkling 2 Mini, Hy4-Flash) repartindo o modelo entre a placa, a RAM e o SSD. Precisa de placa NVIDIA, AMD, Intel Arc ou de um Mac com Apple Silicon.",
+    "strataNeeds": "Vale a pena com placa de 12 GB e 32 GB de RAM ou mais.",
+    "installStrata": "Preparar o Strata",
+    "strataReady": "Strata pronto.",
+    "strataModelHint": "Os tamanhos que o próprio Strata recomenda para esta máquina. O download é grande: o app avisa quando terminar, e você pode usar o resto enquanto isso.",
+    "prepareFailed": "Não deu para preparar o Strata. Tente de novo ou escolha o llama.cpp.",
+    "strataPreparing": "Preparando o Strata"
   },
   "strata": {
     "title": "Modelos gigantes no seu PC",

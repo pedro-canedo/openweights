@@ -169,3 +169,33 @@ test("um download parado avisa em 3 minutos e tentar de novo o destrava", async 
   await page.clock.runFor(4_000);
   await expect(nav(page).getByRole("button", { name: "Chat", exact: true })).toHaveAttribute("aria-current", "page");
 });
+
+test("a troca rápida de motor muda o catálogo do Descobrir e a ordem do chat", async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as { __owStrata?: object }).__owStrata = { instalado: true, modelos: ["inkling-2-mini-sq-10"] };
+  });
+  await page.goto("/");
+  const motor = page.getByRole("radiogroup", { name: "Motor padrão" });
+  await nav(page).getByRole("button", { name: "Descobrir", exact: true }).click();
+  await expect(page.getByRole("radio", { name: "Hugging Face" })).toHaveAttribute("aria-checked", "true");
+
+  await motor.getByRole("radio", { name: "Strata" }).click();
+  await expect(page.getByRole("heading", { name: "Modelos gigantes no seu PC" })).toBeVisible();
+
+  await nav(page).getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("main").locator('button[aria-haspopup="true"]').first().click();
+  // No seletor do chat, o modelo do Strata vem antes do GGUF da biblioteca.
+  const strata = page.getByRole("button", { name: /inkling-2-mini-sq-10/ }).last();
+  const gguf = page.getByRole("button", { name: /Qwen3-8B-UD-Q4_K_XL/ }).last();
+  await expect(strata).toBeVisible();
+  await expect(gguf).toBeVisible();
+  const antes = await strata.evaluate(
+    (a, b) => !!(a.compareDocumentPosition(b as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
+    await gguf.elementHandle(),
+  );
+  expect(antes).toBe(true);
+  await page.keyboard.press("Escape");
+
+  await motor.getByRole("radio", { name: "llama.cpp" }).click();
+  await page.evaluate(() => localStorage.removeItem("ow.motor"));
+});
