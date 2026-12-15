@@ -5,7 +5,9 @@
 // `{ instalado: true, modelos: ["inkling-2-mini-sq-10"] }`, `{ suportado:
 // false }`, `{ falhaAoCarregar: "sem VRAM" }`, `{ falhaNoDownload: "…" }`,
 // `{ retomando: { familia, modelo } }` (o app reabriu no meio de um
-// download) e `{ passoMs: 600 }` (download mais lento).
+// download), `{ passoMs: 600 }` (download mais lento) e `{ travarEm: 40 }`
+// (o download para de andar nos 40% e só anda de novo depois de "Tentar de
+// novo", como um download preso do Strata).
 
 type Ouvinte = (payload: unknown) => void;
 
@@ -17,6 +19,7 @@ interface Config {
   falhaNoDownload?: string;
   retomando?: { familia: string; modelo: string };
   passoMs?: number;
+  travarEm?: number;
 }
 
 const cfg: Config = (globalThis as { __owStrata?: Config }).__owStrata ?? {};
@@ -28,6 +31,7 @@ let instalado = cfg.instalado ?? false;
 let motor = cfg.instalado ?? false;
 let modelos = new Set<string>(cfg.modelos ?? []);
 let servidor: { modelo: string; porta: number } | null = null;
+let jaTravou = false;
 let baixando = false;
 let autoUpdate = true;
 
@@ -126,6 +130,21 @@ async function baixarModelo(pedido: { familia: string; modelo: string }) {
   for (let p = 0; p <= 100; p += 20) {
     await delay(cfg.passoMs ?? 250);
     if (!baixando) {
+      emitir("strata://download", { running: false, family: pedido.familia, model: pedido.modelo, step: "stopped", label: "", phase: "download", result: "stopped", download: null, last_lines: [], percentual: p });
+      return;
+    }
+    if (cfg.travarEm != null && p === cfg.travarEm && !jaTravou) {
+      jaTravou = true;
+      // Preso: o andamento continua chegando, sempre com o mesmo número.
+      while (baixando) {
+        emitir("strata://download", {
+          running: true, family: pedido.familia, model: pedido.modelo, step: `5/7: downloading ${pedido.modelo}`,
+          label: "Downloading the model files", phase: "download", result: "running",
+          download: { done_gb: ((t.download_gb ?? 0) * p) / 100, total_gb: t.download_gb ?? 0, percent: p },
+          last_lines: ["Waiting for huggingface.co to answer (5 s so far) ..."], percentual: p,
+        });
+        await delay(2000);
+      }
       emitir("strata://download", { running: false, family: pedido.familia, model: pedido.modelo, step: "stopped", label: "", phase: "download", result: "stopped", download: null, last_lines: [], percentual: p });
       return;
     }

@@ -143,3 +143,29 @@ test("reabrir o app no meio de um download mostra a barra na linha certa", async
   // Um download por vez: os outros tamanhos esperam.
   await expect(tabela.getByRole("row", { name: /SQ-10/ }).getByRole("button", { name: "Baixar e conversar" })).toBeDisabled();
 });
+
+test("um download parado avisa em 3 minutos e tentar de novo o destrava", async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as { __owStrata?: object }).__owStrata = { instalado: true, travarEm: 20 };
+  });
+  await page.clock.install();
+  await abrirStrata(page);
+  const sq10 = page.getByRole("table", { name: "Tamanhos de Inkling 2 Mini" }).getByRole("row", { name: /SQ-10/ });
+  await sq10.getByRole("button", { name: "Baixar e conversar" }).click();
+  await page.getByRole("region", { name: "Antes de baixar" }).getByRole("button", { name: "Baixar", exact: true }).click();
+  await page.clock.runFor(2_000);
+  await expect(sq10).toContainText(/de 11,7 GB/);
+  await expect(sq10.getByRole("alert")).toHaveCount(0);
+
+  await page.clock.runFor(185_000);
+  const aviso = sq10.getByRole("alert");
+  await expect(aviso).toContainText("O download parou de avançar");
+  await aviso.getByRole("button", { name: "Ver o log" }).click();
+  await expect(aviso).toContainText("Waiting for huggingface.co");
+
+  await aviso.getByRole("button", { name: "Tentar de novo" }).click();
+  await page.clock.runFor(4_000);
+  await expect(sq10.getByRole("alert")).toHaveCount(0);
+  await page.clock.runFor(4_000);
+  await expect(nav(page).getByRole("button", { name: "Chat", exact: true })).toHaveAttribute("aria-current", "page");
+});

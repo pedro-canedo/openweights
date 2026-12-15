@@ -52,6 +52,29 @@ export interface Tamanho {
   /** `fits`, `may run slower` ou outra frase do Strata. */
   on_this_pc: string | null;
   installed: boolean;
+  /**
+   * O detalhe de cada família (`qwen4`, `inkling`, `hy4`, `ling32`…) vem
+   * num objeto com o nome dela: é onde estão `recommended` e `warnings`.
+   */
+  [familia: string]: unknown;
+}
+
+/** O que o Strata decidiu para este tamanho nesta máquina, quando diz. */
+export interface Recomendacao {
+  recomendado: boolean;
+  avisos: string[];
+}
+
+/** Lê `recommended`/`warnings` do objeto da família, seja qual for o nome. */
+export function recomendacao(t: Record<string, unknown>): Recomendacao | null {
+  for (const v of Object.values(t)) {
+    if (v && typeof v === "object" && !Array.isArray(v) && "recommended" in v) {
+      const d = v as { recommended?: unknown; warnings?: unknown };
+      const avisos = Array.isArray(d.warnings) ? d.warnings.filter((w): w is string => typeof w === "string" && !!w) : [];
+      return { recomendado: d.recommended === true, avisos };
+    }
+  }
+  return null;
 }
 
 export interface Familia {
@@ -144,16 +167,21 @@ export const strataDesinstalar = (modelos: boolean) =>
 
 // ------------------------------------------------------------ vereditos ---
 
-export type Cabe = "cabe" | "maisLento" | "semDado";
+export type Cabe = "recomendado" | "cabe" | "maisLento" | "semDado";
 
-/** O veredito do Strata para esta máquina, em três selos. */
 /**
- * O veredito do Strata para esta máquina. Ele só diz duas coisas — "fits"
- * (cabe na placa mais a RAM) ou "may run slower" (parte vem do SSD) —, porque
- * lendo do SSD tudo roda; sem a RAM medida, não diz nada.
+ * O veredito do Strata para esta máquina. O `on_this_pc` diz "fits" (cabe na
+ * placa mais a RAM) ou "may run slower" (parte vem do SSD) — lendo do SSD
+ * tudo roda, então ele nunca diz "não cabe". O objeto da família diz mais:
+ * qual tamanho a regra de memória dele recomenda, e avisos como "Balanced is
+ * bigger than this PC's memory suits". Aviso vale mais que o "fits": um
+ * tamanho que cabe mas que o próprio Strata desaconselha não leva "Cabe".
  */
-export function cabe(t: Pick<Tamanho, "on_this_pc">): Cabe {
+export function cabe(t: Pick<Tamanho, "on_this_pc"> & Record<string, unknown>): Cabe {
+  const r = recomendacao(t);
   const f = (t.on_this_pc || "").toLowerCase();
+  if (r && r.avisos.length > 0) return "maisLento";
+  if (r?.recomendado) return "recomendado";
   if (f === "fits") return "cabe";
   if (f) return "maisLento";
   return "semDado";
@@ -161,7 +189,7 @@ export function cabe(t: Pick<Tamanho, "on_this_pc">): Cabe {
 
 /** Famílias com o que cabe primeiro; dentro delas, o menor download primeiro. */
 export function ordenarCatalogo(c: Catalogo): Familia[] {
-  const peso: Record<Cabe, number> = { cabe: 0, maisLento: 1, semDado: 2 };
+  const peso: Record<Cabe, number> = { recomendado: 0, cabe: 0, maisLento: 1, semDado: 2 };
   const melhor = (f: Familia) => Math.min(...f.sizes.map((s) => peso[cabe(s)]), 3);
   return [...c.families]
     .map((f) => ({
@@ -173,8 +201,13 @@ export function ordenarCatalogo(c: Catalogo): Familia[] {
     .sort((a, b) => melhor(a) - melhor(b) || Number(a.experimental) - Number(b.experimental));
 }
 
-/** O tamanho que o app sugere numa família: o maior que cabe, senão o menor. */
+/**
+ * O tamanho que o app sugere numa família: o que o Strata recomenda para
+ * esta máquina; sem recomendação, o maior que cabe; senão, o menor.
+ */
 export function tamanhoSugerido(f: Familia): Tamanho | null {
+  const indicado = f.sizes.find((s) => cabe(s) === "recomendado" && !s.experimental);
+  if (indicado) return indicado;
   const cabem = f.sizes.filter((s) => cabe(s) === "cabe" && !s.experimental);
   if (cabem.length > 0) {
     return [...cabem].sort((a, b) => (b.download_gb ?? 0) - (a.download_gb ?? 0))[0];
@@ -204,7 +237,42 @@ export interface StrataSnapshot {
   alvo: { familia: string; modelo: string; id: string } | null;
   servidor: ServidorView | null;
   erro: string | null;
+  /** Velocidade do download, em MB/s, quando dá para medir. */
+  mbps: number | null;
+  /** O download não anda há {@link PRAZO_SEM_AVANCO_MS}. */
+  semAvanco: boolean;
 }
+
+/**
+ * Quanto tempo sem um byte novo até a tela dizer que o download parou. O
+ * próprio Strata só desiste depois de 5 minutos sem nada (`DL_ROUNDS`), e a
+ * pessoa não deve ficar olhando um 0% esse tempo todo sem saber.
+ */
+export const PRAZO_SEM_AVANCO_MS = 3 * 60_000;
+
+export interface Ritmo {
+  gb: number;
+  em: number;
+  mbps: number | null;
+  semAvanco: boolean;
+}
+
+/**
+ * O ritmo do download a cada andamento: velocidade média desde o último
+ * avanço (suavizada) e se ele está parado há tempo demais.
+ */
+export function avaliarRitmo(antes: Ritmo | null, gb: number, agora: number): Ritmo {
+  if (!antes || gb < antes.gb) return { gb, em: agora, mbps: null, semAvanco: false };
+  if (gb > antes.gb + 0.0005) {
+    const segundos = Math.max((agora - antes.em) / 1000, 0.001);
+    const medida = ((gb - antes.gb) * 1000) / segundos;
+    const mbps = antes.mbps == null ? medida : antes.mbps * 0.6 + medida * 0.4;
+    return { gb, em: agora, mbps, semAvanco: false };
+  }
+  return { ...antes, semAvanco: agora - antes.em >= PRAZO_SEM_AVANCO_MS };
+}
+
+let ritmo: Ritmo | null = null;
 
 let snap: StrataSnapshot = {
   estado: null,
@@ -215,6 +283,8 @@ let snap: StrataSnapshot = {
   alvo: null,
   servidor: null,
   erro: null,
+  mbps: null,
+  semAvanco: false,
 };
 
 /**
@@ -256,7 +326,8 @@ function terminou(a: Andamento | null) {
     mudar({ erro: falha });
     avisar({ id: null, familia: a.family, modelo: a.model, falha });
   }
-  mudar({ baixando: null, alvo: null });
+  ritmo = null;
+  mudar({ baixando: null, alvo: null, mbps: null, semAvanco: false });
   void atualizarEstado();
 }
 const ouvintes = new Set<() => void>();
@@ -272,7 +343,13 @@ function assinar() {
   assinado = true;
   void listen<EventoDePreparo>("strata://preparo", (ev) => mudar({ preparo: ev }));
   void listen<Andamento | null>("strata://download", (a) => {
-    if (a) mudar({ download: a });
+    if (a?.download) {
+      ritmo = avaliarRitmo(ritmo, a.download.done_gb, Date.now());
+      mudar({ download: a, mbps: ritmo.mbps, semAvanco: ritmo.semAvanco });
+    } else if (a) {
+      ritmo = null;
+      mudar({ download: a, mbps: null, semAvanco: false });
+    }
     if (!a || !a.running) terminou(a);
   });
   void listen<ServidorView | null>("strata://servidor", (s) => mudar({ servidor: s }));
@@ -349,9 +426,22 @@ export async function cancelar(): Promise<void> {
   try {
     await strataCancelar();
   } finally {
-    mudar({ baixando: null, alvo: null });
+    ritmo = null;
+    mudar({ baixando: null, alvo: null, mbps: null, semAvanco: false });
     await atualizarEstado();
   }
+}
+
+/**
+ * Download parado: para o job e começa de novo. O Strata continua do que já
+ * chegou (os pedaços prontos ficam no `.part.chunks`).
+ */
+export async function tentarDeNovo(): Promise<boolean> {
+  const pedido = emAndamento(snap);
+  const id = snap.alvo?.id;
+  if (!pedido) return false;
+  await cancelar();
+  return baixar(pedido, id);
 }
 
 /**

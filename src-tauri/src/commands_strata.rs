@@ -346,8 +346,25 @@ pub async fn strata_baixar(
     lr_strata::ambiente::criar_pastas(layout(&state)).map_err(err_str)?;
     let r = api(&state, &control).instalar(&pedido).await?;
     state.strata_baixando.store(true, Ordering::SeqCst);
+    preparar_partes_no_comeco(&app);
     acompanhar_download(&app);
     Ok(r)
+}
+
+/// Os `.part` esparsos precisam existir antes da etapa do download (ver
+/// `lr_strata::esparso`): o job lista os arquivos logo ao começar, e o
+/// download vem depois do motor e dos pacotes. Olha de perto no começo.
+fn preparar_partes_no_comeco(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        for _ in 0..70 {
+            let layout = layout(&app.state::<AppState>()).clone();
+            let _ =
+                tokio::task::spawn_blocking(move || lr_strata::esparso::preparar_partes(&layout))
+                    .await;
+            tokio::time::sleep(Duration::from_millis(300)).await;
+        }
+    });
 }
 
 /// Lê o andamento a cada 2 s e o empurra para a tela, até o job acabar.
@@ -362,6 +379,14 @@ fn acompanhar_download(app: &AppHandle) {
         let mut com_fim = false;
         loop {
             tokio::time::sleep(Duration::from_secs(2)).await;
+            let l = layout(&state).clone();
+            let marcados =
+                tokio::task::spawn_blocking(move || lr_strata::esparso::preparar_partes(&l))
+                    .await
+                    .unwrap_or(0);
+            if marcados > 0 {
+                log::info!("Strata: {marcados} arquivo(s) do download marcados como esparsos");
+            }
             match api(&state, &control).andamento().await {
                 Ok(Some(a)) => {
                     falhas = 0;

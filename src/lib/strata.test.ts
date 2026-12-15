@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import catalogoReal from "../../src-tauri/crates/strata/tests/fixtures/strata-models.json";
 import { joinModelRef, splitModelRef } from "./providers";
-import { cabe, duracao, isStrataError, ordenarCatalogo, tamanhoSugerido, type Catalogo } from "./strata";
+import {
+  avaliarRitmo,
+  cabe,
+  duracao,
+  isStrataError,
+  ordenarCatalogo,
+  PRAZO_SEM_AVANCO_MS,
+  recomendacao,
+  tamanhoSugerido,
+  type Catalogo,
+} from "./strata";
 
 // O catálogo que o `strata_models` devolveu de verdade (RTX 3090), o mesmo
 // que os testes do crate `lr_strata` leem.
@@ -16,6 +26,52 @@ describe("cabe", () => {
 
   it("todo veredito do catálogo real tem selo", () => {
     for (const f of real.families) for (const s of f.sizes) expect(cabe(s)).not.toBe("semDado");
+  });
+});
+
+describe("recomendação do Strata", () => {
+  const qwen4 = real.families.find((f) => f.family === "qwen4-35b-a3b")!;
+  const tamanho = (m: string) => qwen4.sizes.find((s) => s.model === m)!;
+
+  it("o tamanho que a regra de memória escolhe leva Recomendado", () => {
+    expect(cabe(tamanho("Balanced"))).toBe("recomendado");
+  });
+
+  it("um aviso do Strata vale mais que o \"fits\"", () => {
+    const ultra = tamanho("Ultra");
+    expect(ultra.on_this_pc).toBe("fits");
+    expect(recomendacao(ultra)?.avisos[0]).toMatch(/bigger than this PC's memory suits/);
+    expect(cabe(ultra)).toBe("maisLento");
+  });
+
+  it("a sugestão da família é o recomendado, não o maior que cabe", () => {
+    expect(tamanhoSugerido(qwen4)?.model).toBe("Balanced");
+  });
+
+  it("sem o objeto da família, fica o on_this_pc", () => {
+    expect(recomendacao({ on_this_pc: "fits" })).toBeNull();
+  });
+});
+
+describe("ritmo do download", () => {
+  it("mede a velocidade entre dois avanços", () => {
+    const a = avaliarRitmo(null, 1, 0);
+    const b = avaliarRitmo(a, 1.08, 1000);
+    expect(b.mbps).toBeCloseTo(80);
+    expect(b.semAvanco).toBe(false);
+  });
+
+  it("parado até o prazo não é aviso; depois dele, é", () => {
+    const a = avaliarRitmo(null, 0.07, 0);
+    expect(avaliarRitmo(a, 0.07, PRAZO_SEM_AVANCO_MS - 1).semAvanco).toBe(false);
+    const parado = avaliarRitmo(a, 0.07, PRAZO_SEM_AVANCO_MS);
+    expect(parado.semAvanco).toBe(true);
+    expect(avaliarRitmo(parado, 0.2, PRAZO_SEM_AVANCO_MS + 2000).semAvanco).toBe(false);
+  });
+
+  it("o número voltar atrás (outro arquivo) recomeça a conta", () => {
+    const a = avaliarRitmo(avaliarRitmo(null, 5, 0), 6, 1000);
+    expect(avaliarRitmo(a, 0.1, 2000)).toEqual({ gb: 0.1, em: 2000, mbps: null, semAvanco: false });
   });
 });
 

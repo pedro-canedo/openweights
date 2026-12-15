@@ -19,6 +19,14 @@ ring = "0.17"
 base64 = "0.22"
 getrandom = "0.3"
 
+[target.'cfg(windows)'.dependencies]
+# Marcar os `.part` como esparsos (`esparso.rs`).
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_System_IO",
+  "Win32_System_Ioctl",
+] }
+
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }

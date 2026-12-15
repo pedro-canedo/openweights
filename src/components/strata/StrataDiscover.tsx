@@ -23,6 +23,8 @@ import {
   subscribeStrata,
   tamanhoSugerido,
   type Cabe,
+  recomendacao,
+  tentarDeNovo,
   type Familia,
   type Pedido,
   type Plano,
@@ -32,10 +34,16 @@ import { errorMessage } from "../../lib/serverSession";
 import { Badge, Button, type BadgeTone } from "../ui/Button";
 import { Split } from "../ui/Split";
 
-const TOM: Record<Exclude<Cabe, "semDado">, BadgeTone> = { cabe: "ok", maisLento: "warn" };
+const TOM: Record<Exclude<Cabe, "semDado">, BadgeTone> = { recomendado: "accent", cabe: "ok", maisLento: "warn" };
 const ROTULO: Record<Exclude<Cabe, "semDado">, string> = {
+  recomendado: "strata.recommended",
   cabe: "strata.fits",
   maisLento: "strata.slower",
+};
+const DICA: Record<Exclude<Cabe, "semDado">, string> = {
+  recomendado: "strata.recommendedHint",
+  cabe: "strata.fitsHint",
+  maisLento: "strata.slowerHint",
 };
 
 function gb(n: number | null | undefined): string {
@@ -46,8 +54,10 @@ function Selo({ t: tamanho }: { t: Tamanho }) {
   const { t } = useTranslation();
   const c = cabe(tamanho);
   if (c === "semDado") return null;
+  // O aviso do próprio Strata (em inglês) explica melhor que o texto geral.
+  const aviso = recomendacao(tamanho)?.avisos[0];
   return (
-    <Badge tone={TOM[c]} title={t(c === "cabe" ? "strata.fitsHint" : "strata.slowerHint")}>
+    <Badge tone={TOM[c]} title={c === "maisLento" && aviso ? aviso : t(DICA[c])}>
       {t(ROTULO[c])}
     </Badge>
   );
@@ -397,6 +407,39 @@ export function Progresso({ onCancel }: { onCancel?: () => void }) {
   const p = snap.preparando && !d && snap.preparo?.kind === "progresso" ? snap.preparo : null;
   const pct = Math.round(p ? (p.total > 0 ? (p.feitos / p.total) * 100 : 0) : (d?.percentual ?? 0));
   const rotulo = p ? p.rotulo : snap.preparando && !d ? t("strata.preparing") : d?.label || t("strata.downloading");
+  const [log, setLog] = useState(false);
+  const volume = d?.download
+    ? t("strata.downloadAmount", {
+        feito: formatNumber(Math.round(d.download.done_gb * 10) / 10, 1),
+        total: formatNumber(Math.round(d.download.total_gb * 10) / 10, 1),
+      }) + (snap.mbps != null && !snap.semAvanco ? ` · ${formatNumber(Math.round(snap.mbps), 0)} MB/s` : "")
+    : null;
+  if (snap.semAvanco && d) {
+    return (
+      <div role="alert" className="flex min-w-48 max-w-72 flex-col items-end gap-1 text-right">
+        <span className="text-[12px] font-medium text-warn">{t("strata.stalled")}</span>
+        <span className="text-[11px] text-dim">{t("strata.stalledHint", { volume: volume ?? "" })}</span>
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={() => void tentarDeNovo()} className="text-[11px] text-ink underline">
+            {t("common.retry")}
+          </button>
+          <button type="button" aria-expanded={log} onClick={() => setLog(!log)} className="text-[11px] text-dim underline hover:text-ink">
+            {t("strata.showLog")}
+          </button>
+          {onCancel && (
+            <button type="button" onClick={onCancel} className="text-[11px] text-dim underline hover:text-ink">
+              {t("common.cancel")}
+            </button>
+          )}
+        </div>
+        {log && (
+          <pre className="mt-1 max-h-40 w-72 overflow-auto whitespace-pre-wrap rounded bg-panel2 p-2 text-left text-[10px] text-dim">
+            {d.last_lines.filter(Boolean).join("\n") || t("strata.noLog")}
+          </pre>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="flex min-w-48 flex-col items-end gap-1">
       <div className="flex w-full items-center gap-2">
@@ -413,7 +456,7 @@ export function Progresso({ onCancel }: { onCancel?: () => void }) {
         <span className="text-[11px] tabular-nums text-dim">{pct}%</span>
       </div>
       <div className="flex items-center gap-2">
-        <span className="max-w-56 truncate text-[11px] text-dim">{rotulo}</span>
+        <span className="max-w-56 truncate text-[11px] text-dim">{volume ? `${rotulo} · ${volume}` : rotulo}</span>
         {/* Preparando o motor ainda não há job do Strata para cancelar. */}
         {onCancel && !p && !(snap.preparando && !d) && (
           <button type="button" onClick={onCancel} className="text-[11px] text-dim underline hover:text-ink">

@@ -22,6 +22,7 @@
 
 pub mod ambiente;
 pub mod control;
+pub mod esparso;
 pub mod feed;
 pub mod layout;
 pub mod mcp;
