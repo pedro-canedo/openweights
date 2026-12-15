@@ -48,7 +48,7 @@ test("um computador sem suporte recebe o motivo, não um botão quebrado", async
     (globalThis as { __owStrata?: object }).__owStrata = { suportado: false };
   });
   await abrirStrata(page);
-  await expect(page.getByText(/O Strata precisa de uma placa NVIDIA ou AMD/)).toBeVisible();
+  await expect(page.getByText(/O Strata precisa de uma placa NVIDIA, AMD ou Intel Arc/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Ver os modelos" })).toHaveCount(0);
 });
 

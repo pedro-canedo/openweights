@@ -120,12 +120,29 @@ async fn servidor_view(state: &AppState) -> Option<ServidorView> {
     })
 }
 
+/// Há uma placa que o Strata usa? Os motores dele são CUDA, HIP, SYCL e
+/// Metal: nada de CPU nem de Vulkan.
+///
+/// Sem placa nenhuma detectada a resposta é "sim": a detecção pode falhar, e
+/// errar para o sim custa um erro explicado ao baixar o motor; errar para o
+/// não esconderia o Strata de quem pode usá-lo. Integrada só a da AMD (o
+/// Strix Halo é uma APU) e a da Apple.
+fn placa_serve(gpus: &[lr_types::GpuInfo]) -> bool {
+    use lr_types::GpuVendor::*;
+    gpus.is_empty()
+        || gpus.iter().any(|g| match g.vendor {
+            Nvidia | Apple | Amd => true,
+            Intel => !g.is_integrated,
+            Other => false,
+        })
+}
+
 #[tauri::command]
 pub async fn strata_estado(state: State<'_, AppState>) -> CmdResult<StrataEstado> {
     let control = control_instalado(&state);
     let cfg = crate::commands_providers::load_config(&state);
     Ok(StrataEstado {
-        suportado: lr_strata::feed::plataforma().is_some(),
+        suportado: lr_strata::feed::plataforma().is_some() && placa_serve(&state.profile.gpus),
         plataforma: lr_strata::feed::plataforma(),
         instalado: control.is_some(),
         versao: control.map(|c| c.versao),
@@ -760,6 +777,36 @@ pub async fn strata_auto_update(state: State<'_, AppState>, ligado: bool) -> Cmd
 
 #[cfg(test)]
 mod tests {
+    use super::placa_serve;
+    use lr_types::{GpuInfo, GpuVendor};
+
+    fn gpu(vendor: GpuVendor, is_integrated: bool) -> GpuInfo {
+        GpuInfo {
+            name: String::new(),
+            vendor,
+            vram_total_bytes: 0,
+            is_integrated,
+            driver_version: None,
+            cuda_compute: None,
+            bandwidth_bytes_s: None,
+        }
+    }
+
+    #[test]
+    fn a_placa_decide_se_o_strata_aparece() {
+        assert!(placa_serve(&[gpu(GpuVendor::Nvidia, false)]));
+        assert!(placa_serve(&[gpu(GpuVendor::Amd, true)]));
+        assert!(placa_serve(&[gpu(GpuVendor::Intel, false)]));
+        assert!(placa_serve(&[
+            gpu(GpuVendor::Intel, true),
+            gpu(GpuVendor::Nvidia, false)
+        ]));
+        assert!(!placa_serve(&[gpu(GpuVendor::Intel, true)]));
+        assert!(!placa_serve(&[gpu(GpuVendor::Other, false)]));
+        // Detecção vazia não esconde o Strata.
+        assert!(placa_serve(&[]));
+    }
+
     #[test]
     fn a_marca_de_nao_varrer_e_a_mesma_nos_dois_crates() {
         assert_eq!(

@@ -1,0 +1,109 @@
+# O contrato com o Strata mais novo.
+#
+# O app segue sempre a versão mais nova do Strata (decisão de produto), e o
+# Strata solta release a cada poucos dias. Este job baixa o feed assinado e o
+# Control de cada plataforma, sobe `strata serve --engine mock` (sem GPU nem
+# modelo) e confere o que o app usa: os eventos do serve, /health, a chave, o
+# chat com o corpo exato do app, /v1/messages e o status e o catálogo do MCP.
+# O teste é `src-tauri/crates/strata/tests/contrato.rs`.
+#
+# A saída é UMA issue "Strata: o contrato quebrou" enquanto falhar, com o link
+# da execução; ela é fechada sozinha quando volta a passar.
+
+name: Strata contrato
+
+on:
+  schedule:
+    # Segunda e quinta, 07:00 em Brasília: duas vezes por semana, porque o
+    # Strata publica a cada dois ou três dias.
+    - cron: "0 10 * * 1,4"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src-tauri/crates/strata/**"
+      - ".github/workflows/strata-contrato.yml"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: strata-contrato-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contrato:
+    name: Contrato (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+
+      # A mesma versão fixa do ci.yml.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.98.1
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: strata-contrato
+
+      - name: Contrato com o Strata mais novo
+        working-directory: src-tauri
+        run: cargo test -p lr_strata --test contrato -- --ignored --nocapture
+
+  issue:
+    name: Abrir ou fechar a issue
+    needs: contrato
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Abrir, atualizar ou fechar
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RESULTADO: ${{ needs.contrato.result }}
+          EXECUCAO: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          titulo="Strata: o contrato quebrou"
+          aberta=$(gh issue list --state open --limit 200 --json number,title \
+            --jq "[.[] | select(.title == \"$titulo\")][0].number // empty")
+
+          # Cancelada (uma execução nova tomou o lugar) não diz nada.
+          if [ "$RESULTADO" = "cancelled" ] || [ "$RESULTADO" = "skipped" ]; then
+            exit 0
+          fi
+
+          if [ "$RESULTADO" = "success" ]; then
+            if [ -n "$aberta" ]; then
+              gh issue close "$aberta" --comment "Voltou a passar: $EXECUCAO"
+            fi
+            exit 0
+          fi
+
+          corpo=$(cat <<EOF
+          O teste de contrato com o Strata mais novo falhou: $EXECUCAO
+
+          Ele baixa o feed assinado e o Control publicados agora, sobe \`strata serve --engine mock\` e fala com ele como o app fala. Uma falha aqui quer dizer que a próxima atualização automática do Strata pode quebrar o app de quem já o usa.
+
+          Para reproduzir:
+
+          \`\`\`
+          cd src-tauri
+          cargo test -p lr_strata --test contrato -- --ignored --nocapture
+          \`\`\`
+
+          Esta issue é atualizada a cada execução que falha e fechada sozinha quando o contrato volta a passar.
+          EOF
+          )
+
+          if [ -n "$aberta" ]; then
+            gh issue comment "$aberta" --body "Falhou de novo: $EXECUCAO"
+          else
+            gh issue create --title "$titulo" --body "$corpo"
+          fi
