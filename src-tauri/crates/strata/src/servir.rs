@@ -118,12 +118,12 @@ impl Servidor {
         modelo: &str,
         run_config: &Path,
         porta: u16,
+        chave: String,
         espelho: Option<Espelho>,
     ) -> std::io::Result<Self> {
         if let Err(e) = alinhar_run_config(run_config, &control.dir) {
             log::warn!("Strata: não deu para ajustar {}: {e}", run_config.display());
         }
-        let chave = gerar_chave();
         let pronto = layout.logs().join(format!("serve-{porta}.ready.json"));
         let _ = std::fs::remove_file(&pronto);
         std::fs::create_dir_all(layout.logs())?;

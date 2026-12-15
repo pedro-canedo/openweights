@@ -1,0 +1,320 @@
+// O Strata: motor de modelos MoE grandes (Qwen3.8-Flash-Next, Qwen4-35B-A3B,
+// Inkling 2, Hy4-Flash…) que reparte o modelo entre a placa, a RAM e o SSD.
+//
+// Store fora do React, como `prism.ts`: o download começa no Descobrir e o
+// progresso aparece no chat, na biblioteca e nas Configurações. Uma única
+// assinatura dos eventos `strata://*` alimenta todo mundo.
+//
+// A pessoa não vê "Control", "pack" nem "run config": vê "preparar o Strata"
+// (uma vez), "baixar o modelo" e "carregar o modelo".
+
+import { invoke, listen } from "./tauri";
+
+// ------------------------------------------------------------------ tipos ---
+
+export type EstadoDoServidor =
+  | { kind: "carregando"; segundos: number; etapa: string | null }
+  | { kind: "pronto" }
+  | { kind: "falhou"; motivo: string };
+
+export interface ServidorView {
+  modelo: string;
+  url: string;
+  porta: number;
+  /** A chave do servidor, estável entre subidas: para ligar outro programa. */
+  chave: string;
+  estado: EstadoDoServidor;
+}
+
+export interface StrataEstado {
+  suportado: boolean;
+  plataforma: string | null;
+  instalado: boolean;
+  versao: string | null;
+  motor: boolean;
+  baixando: boolean;
+  servidor: ServidorView | null;
+  autoUpdate: boolean;
+  pastaDeDados: string;
+}
+
+export interface Tamanho {
+  /** O nome que o Strata dá ao tamanho (`SQ-10`): é o que se pede. */
+  model: string;
+  /** O id do modelo instalado (`inkling-2-mini-sq-10`). */
+  id: string;
+  about: string;
+  download_gb: number | null;
+  ram_needed_gb: number | null;
+  experimental: boolean;
+  images: boolean;
+  /** `fits`, `may run slower` ou outra frase do Strata. */
+  on_this_pc: string | null;
+  installed: boolean;
+}
+
+export interface Familia {
+  family: string;
+  title: string;
+  about: string;
+  experimental: boolean;
+  images: boolean;
+  sizes: Tamanho[];
+}
+
+export interface Catalogo {
+  families: Familia[];
+  contexts: number[];
+}
+
+export interface Pedido {
+  familia: string;
+  modelo: string;
+  contexto?: number | null;
+}
+
+export interface Plano {
+  summary?: string;
+  plan?: {
+    title: string;
+    download_gb: number;
+    download_left_gb?: number;
+    disk_free_gb?: number;
+    disk_needed_gb?: number;
+    disk_short?: string | null;
+    already_installed?: boolean;
+    takes?: string;
+    context?: number;
+    images?: string;
+    license?: string;
+  };
+}
+
+export interface Andamento {
+  running: boolean;
+  family: string;
+  model: string;
+  step: string;
+  label: string;
+  phase: string;
+  result: string;
+  download: { done_gb: number; total_gb: number; percent: number } | null;
+  last_lines: string[];
+  percentual: number;
+}
+
+export interface ModeloInstalado {
+  id: string;
+  contexto: number | null;
+  imagens: boolean;
+}
+
+export type EventoDePreparo =
+  | { kind: "fase"; fase: string; mensagem: string }
+  | { kind: "progresso"; rotulo: string; feitos: number; total: number };
+
+export interface Verificacao {
+  ok: boolean;
+  engine: Record<string, unknown>;
+  control: Record<string, unknown>;
+  hardware: Record<string, unknown>;
+}
+
+// ---------------------------------------------------------------- chamadas ---
+
+export const strataEstado = () => invoke<StrataEstado>("strata_estado");
+export const strataPreparar = () => invoke<StrataEstado>("strata_preparar");
+export const strataCatalogo = () => invoke<Catalogo>("strata_catalogo");
+export const strataInstalados = () => invoke<ModeloInstalado[]>("strata_instalados");
+export const strataPlano = (pedido: Pedido) => invoke<Plano>("strata_plano", { pedido });
+export const strataBaixar = (pedido: Pedido) => invoke<unknown>("strata_baixar", { pedido });
+export const strataAndamento = () => invoke<Andamento | null>("strata_andamento");
+export const strataCancelar = () => invoke<void>("strata_cancelar");
+export const strataServir = (modelo: string) => invoke<ServidorView>("strata_servir", { modelo });
+export const strataParar = () => invoke<void>("strata_parar");
+export const strataLog = () => invoke<string[]>("strata_log");
+export const strataRemover = (modelo: string, confirmar: boolean) =>
+  invoke<Record<string, unknown>>("strata_remover", { modelo, confirmar });
+export const strataVerificarAtualizacao = () => invoke<Verificacao>("strata_verificar_atualizacao");
+export const strataAtualizar = () => invoke<StrataEstado>("strata_atualizar");
+export const strataAutoUpdate = (ligado: boolean) => invoke<void>("strata_auto_update", { ligado });
+export const strataDesinstalar = (modelos: boolean) =>
+  invoke<void>("strata_desinstalar", { modelos });
+
+// ------------------------------------------------------------ vereditos ---
+
+export type Cabe = "cabe" | "maisLento" | "semDado";
+
+/** O veredito do Strata para esta máquina, em três selos. */
+/**
+ * O veredito do Strata para esta máquina. Ele só diz duas coisas — "fits"
+ * (cabe na placa mais a RAM) ou "may run slower" (parte vem do SSD) —, porque
+ * lendo do SSD tudo roda; sem a RAM medida, não diz nada.
+ */
+export function cabe(t: Pick<Tamanho, "on_this_pc">): Cabe {
+  const f = (t.on_this_pc || "").toLowerCase();
+  if (f === "fits") return "cabe";
+  if (f) return "maisLento";
+  return "semDado";
+}
+
+/** Famílias com o que cabe primeiro; dentro delas, o menor download primeiro. */
+export function ordenarCatalogo(c: Catalogo): Familia[] {
+  const peso: Record<Cabe, number> = { cabe: 0, maisLento: 1, semDado: 2 };
+  const melhor = (f: Familia) => Math.min(...f.sizes.map((s) => peso[cabe(s)]), 3);
+  return [...c.families]
+    .map((f) => ({
+      ...f,
+      sizes: [...f.sizes].sort(
+        (a, b) => peso[cabe(a)] - peso[cabe(b)] || (a.download_gb ?? 1e9) - (b.download_gb ?? 1e9),
+      ),
+    }))
+    .sort((a, b) => melhor(a) - melhor(b) || Number(a.experimental) - Number(b.experimental));
+}
+
+/** O tamanho que o app sugere numa família: o maior que cabe, senão o menor. */
+export function tamanhoSugerido(f: Familia): Tamanho | null {
+  const cabem = f.sizes.filter((s) => cabe(s) === "cabe" && !s.experimental);
+  if (cabem.length > 0) {
+    return [...cabem].sort((a, b) => (b.download_gb ?? 0) - (a.download_gb ?? 0))[0];
+  }
+  return [...f.sizes].sort((a, b) => (a.download_gb ?? 1e9) - (b.download_gb ?? 1e9))[0] ?? null;
+}
+
+/** Segundos em "1 min 05 s" / "42 s". */
+export function duracao(segundos: number): string {
+  if (segundos < 60) return `${segundos} s`;
+  const m = Math.floor(segundos / 60);
+  const s = segundos % 60;
+  return `${m} min ${String(s).padStart(2, "0")} s`;
+}
+
+// ---------------------------------------------------------------- store ---
+
+export interface StrataSnapshot {
+  estado: StrataEstado | null;
+  /** Preparando o Strata (programa e motor): o último evento. */
+  preparo: EventoDePreparo | null;
+  preparando: boolean;
+  download: Andamento | null;
+  /** O que está sendo baixado (para a tela saber qual cartão anima). */
+  baixando: Pedido | null;
+  servidor: ServidorView | null;
+  erro: string | null;
+}
+
+let snap: StrataSnapshot = {
+  estado: null,
+  preparo: null,
+  preparando: false,
+  download: null,
+  baixando: null,
+  servidor: null,
+  erro: null,
+};
+const ouvintes = new Set<() => void>();
+let assinado = false;
+
+function mudar(parcial: Partial<StrataSnapshot>) {
+  snap = { ...snap, ...parcial };
+  for (const f of ouvintes) f();
+}
+
+function assinar() {
+  if (assinado) return;
+  assinado = true;
+  void listen<EventoDePreparo>("strata://preparo", (ev) => mudar({ preparo: ev }));
+  void listen<Andamento>("strata://download", (a) => {
+    mudar({ download: a });
+    if (!a.running) {
+      mudar({ baixando: null });
+      void atualizarEstado();
+    }
+  });
+  void listen<ServidorView | null>("strata://servidor", (s) => mudar({ servidor: s }));
+}
+
+export function subscribeStrata(f: () => void): () => void {
+  assinar();
+  ouvintes.add(f);
+  if (!snap.estado) void atualizarEstado();
+  return () => ouvintes.delete(f);
+}
+
+export const getStrataSnapshot = () => snap;
+
+export async function atualizarEstado(): Promise<StrataEstado | null> {
+  try {
+    const estado = await strataEstado();
+    mudar({ estado, servidor: estado.servidor });
+    return estado;
+  } catch {
+    return null;
+  }
+}
+
+function mensagem(e: unknown): string {
+  return e instanceof Error ? e.message : typeof e === "string" ? e : String(e);
+}
+
+/** Prepara o Strata (programa e motor da placa), uma vez só. */
+export async function preparar(): Promise<boolean> {
+  if (snap.preparando) return false;
+  mudar({ preparando: true, erro: null, preparo: null });
+  try {
+    const estado = await strataPreparar();
+    mudar({ estado, preparando: false, preparo: null });
+    return true;
+  } catch (e) {
+    mudar({ preparando: false, erro: mensagem(e) });
+    return false;
+  }
+}
+
+/** "Baixar e conversar": prepara se preciso e começa o download. */
+export async function baixar(pedido: Pedido): Promise<boolean> {
+  mudar({ baixando: pedido, erro: null, download: null, preparando: true });
+  try {
+    await strataBaixar(pedido);
+    mudar({ preparando: false });
+    await atualizarEstado();
+    return true;
+  } catch (e) {
+    mudar({ baixando: null, preparando: false, erro: mensagem(e) });
+    return false;
+  }
+}
+
+export async function cancelar(): Promise<void> {
+  try {
+    await strataCancelar();
+  } finally {
+    mudar({ baixando: null });
+    await atualizarEstado();
+  }
+}
+
+/**
+ * Sobe o modelo e espera carregar. Quem chama é o chat (`ensureEndpoint`):
+ * os eventos `strata://servidor` mostram a carga enquanto isto espera.
+ */
+export async function servir(modelo: string): Promise<ServidorView> {
+  const v = await strataServir(modelo);
+  mudar({ servidor: v });
+  return v;
+}
+
+export async function parar(): Promise<void> {
+  await strataParar();
+  mudar({ servidor: null });
+  await atualizarEstado();
+}
+
+/**
+ * Erros do chat que o cartão do Strata explica: todo erro do backend sobre
+ * ele cita o nome ("O Strata não carregou o modelo: …", "o Strata não está no
+ * ar").
+ */
+export function isStrataError(err: unknown): boolean {
+  return /\bStrata\b/.test(mensagem(err));
+}

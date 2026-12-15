@@ -9,6 +9,7 @@
 import { getServerStatus, getSetting, startServer } from "./api";
 import { isPrismRequired, marcarModeloExigido } from "./prism";
 import { providerEndpoint, splitModelRef, type ProviderId } from "./providers";
+import { servir as servirStrata } from "./strata";
 import { isTauri, invoke } from "./tauri";
 
 export interface ServerSession {
@@ -89,6 +90,13 @@ export async function ensureEndpoint(modelRef: string): Promise<EndpointSession>
     return { provider, baseUrl, headers };
   }
 
+  // O Strata sobe sob demanda, como o llama-server: trocar de motor e
+  // carregar o modelo levam de segundos a minutos, e a carga aparece no chat
+  // pelos eventos `strata://servidor` enquanto isto espera.
+  if (provider === "strata") {
+    const { model } = splitModelRef(modelRef);
+    await servirStrata(model);
+  }
   const ep = await providerEndpoint(modelRef).catch((e) => {
     throw new Error(errorMessage(e) || "Provedor indisponível.");
   });

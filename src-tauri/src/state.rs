@@ -62,6 +62,9 @@ pub struct AppState {
     /// Um download de modelo do Strata está em andamento (o job dele segue
     /// fora do Job do app; o exit o cancela).
     pub strata_baixando: std::sync::atomic::AtomicBool,
+    /// O log do último servidor do Strata que parou: é quando ele mais
+    /// importa (a carga falhou e o processo já foi embora).
+    pub strata_ultimo_log: std::sync::Mutex<Vec<String>>,
     /// Host do AgenticOw em execução (o runtime do fork do DeepSeek Harness).
     pub agenticow: tokio::sync::Mutex<Option<lr_agenticow::AgenticowHost>>,
     /// PID do Host do AgenticOw (0 = nenhum) — mesma rede de segurança do
@@ -307,6 +310,7 @@ impl AppState {
             strata_pid: AtomicU32::new(0),
             strata_operacao: tokio::sync::Mutex::new(()),
             strata_baixando: std::sync::atomic::AtomicBool::new(false),
+            strata_ultimo_log: std::sync::Mutex::new(Vec::new()),
             agenticow: tokio::sync::Mutex::new(None),
             agenticow_pid: AtomicU32::new(0),
             agenticow_operacao: tokio::sync::Mutex::new(()),

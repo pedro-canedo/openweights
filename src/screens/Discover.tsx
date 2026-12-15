@@ -10,7 +10,7 @@
 // A primeira linha do resultado já vem selecionada: uma tela que abre com
 // metade vazia esperando um clique desperdiça o que ela já sabe mostrar.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ModelSummary } from "../lib/types";
 import { searchModels, type SearchSort } from "../lib/api";
@@ -19,6 +19,36 @@ import ModelListItem from "../components/discover/ModelListItem";
 import ModelDetail from "../components/discover/ModelDetail";
 import { Split } from "../components/ui/Split";
 import Termo from "../components/ui/Termo";
+import StrataDiscover from "../components/strata/StrataDiscover";
+
+type Fonte = "hf" | "strata";
+
+/** Hugging Face (GGUF, llama.cpp) ou Strata (MoEs grandes). Lembrado. */
+function Alternador({ fonte, onChange }: { fonte: Fonte; onChange: (f: Fonte) => void }) {
+  const { t } = useTranslation();
+  const opcoes: { id: Fonte; rotulo: string }[] = [
+    { id: "hf", rotulo: t("strata.sourceHf") },
+    { id: "strata", rotulo: t("strata.sourceStrata") },
+  ];
+  return (
+    <div role="radiogroup" aria-label={t("strata.sourceLabel")} className="flex rounded-xl border border-edge bg-panel p-0.5">
+      {opcoes.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="radio"
+          aria-checked={fonte === o.id}
+          onClick={() => onChange(o.id)}
+          className={`flex-1 rounded-lg px-3 py-1.5 text-[12px] font-medium transition-colors ${
+            fonte === o.id ? "bg-panel2 text-ink" : "text-dim hover:text-ink"
+          }`}
+        >
+          {o.rotulo}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 const SORTS: SearchSort[] = ["trending", "downloads", "likes", "updated"];
 
@@ -38,6 +68,19 @@ function semFormato(q: string): string {
 }
 
 export default function Discover() {
+  const [fonte, setFonteState] = useState<Fonte>(() =>
+    localStorage.getItem("ow.discover.fonte") === "strata" ? "strata" : "hf",
+  );
+  const setFonte = (f: Fonte) => {
+    setFonteState(f);
+    localStorage.setItem("ow.discover.fonte", f);
+  };
+  const alternador = <Alternador fonte={fonte} onChange={setFonte} />;
+  if (fonte === "strata") return <StrataDiscover alternador={alternador} />;
+  return <DiscoverHf alternador={alternador} />;
+}
+
+function DiscoverHf({ alternador }: { alternador: ReactNode }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   // O app roda arquivos GGUF pelo llama.cpp: MLX é o formato da Apple e não
@@ -89,7 +132,8 @@ export default function Discover() {
   const lista = (
     <div className="flex h-full min-h-0 flex-col">
       <div className="shrink-0 px-4 pt-5 pb-3">
-        <h1 className="text-base font-semibold">{t("discover.title")}</h1>
+        {alternador}
+        <h1 className="mt-3 text-base font-semibold">{t("discover.title")}</h1>
         <p className="mt-0.5 text-[12px] leading-relaxed text-dim">
           {t("discover.subtitle")} <Termo id="gguf" />
         </p>

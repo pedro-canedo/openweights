@@ -8,12 +8,13 @@
 
 import { invoke, isTauri, listen } from "./tauri";
 
-export type ProviderId = "local" | "9router" | "openrouter";
+export type ProviderId = "local" | "9router" | "openrouter" | "strata";
 
 /** Prefixos que identificam provedor numa referência de modelo. */
 const PREFIXES: Record<string, ProviderId> = {
   "9router": "9router",
   openrouter: "openrouter",
+  strata: "strata",
 };
 
 export interface ResolvedEndpoint {

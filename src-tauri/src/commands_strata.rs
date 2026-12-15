@@ -72,6 +72,9 @@ pub struct ServidorView {
     /// Base OpenAI-compatível, com `/v1`.
     pub url: String,
     pub porta: u16,
+    /// A chave do servidor, para ligar outro programa a ele. Fica estável
+    /// entre subidas (ver `StrataConfig::api_key`).
+    pub chave: String,
     pub estado: Estado,
 }
 
@@ -112,6 +115,7 @@ async fn servidor_view(state: &AppState) -> Option<ServidorView> {
         modelo: s.modelo().to_string(),
         url: s.url(),
         porta: s.porta(),
+        chave: s.chave().to_string(),
         estado,
     })
 }
@@ -495,6 +499,10 @@ async fn parar(app: &AppHandle, state: &AppState) -> Option<String> {
         let mut guard = state.strata.lock().await;
         let mut s = guard.take()?;
         let modelo = s.modelo().to_string();
+        *state
+            .strata_ultimo_log
+            .lock()
+            .unwrap_or_else(|e| e.into_inner()) = s.log();
         tokio::task::spawn_blocking(move || s.parar_blocking())
             .await
             .ok();
@@ -564,6 +572,12 @@ async fn subir(
         liberar_a_placa(app, state).await;
         crate::gpu_lease::acquire("strata")?;
         let porta = lr_proc::free_port(PORTA_PREFERIDA);
+        let mut cfg = crate::commands_providers::load_config(state);
+        let mut mudou = false;
+        if cfg.strata.api_key.is_empty() {
+            cfg.strata.api_key = lr_strata::servir::gerar_chave();
+            mudou = true;
+        }
         let espelho: lr_strata::servir::Espelho =
             Arc::new(|l: &str| crate::logs::registrar(crate::logs::STRATA, l));
         let s = Servidor::iniciar(
@@ -572,6 +586,7 @@ async fn subir(
             modelo,
             &run_config,
             porta,
+            cfg.strata.api_key.clone(),
             Some(espelho),
         )
         .map_err(|e| {
@@ -582,9 +597,11 @@ async fn subir(
             state.strata_pid.store(pid, Ordering::SeqCst);
         }
         *state.strata.lock().await = Some(s);
-        let mut cfg = crate::commands_providers::load_config(state);
         if cfg.strata.last_model != modelo {
             cfg.strata.last_model = modelo.to_string();
+            mudou = true;
+        }
+        if mudou {
             let _ = state
                 .store
                 .set_setting(crate::commands_providers::SETTING, &cfg.to_json());
@@ -633,13 +650,14 @@ pub async fn strata_servir(
 
 #[tauri::command]
 pub async fn strata_log(state: State<'_, AppState>) -> CmdResult<Vec<String>> {
+    if let Some(s) = state.strata.lock().await.as_ref() {
+        return Ok(s.log());
+    }
     Ok(state
-        .strata
+        .strata_ultimo_log
         .lock()
-        .await
-        .as_ref()
-        .map(Servidor::log)
-        .unwrap_or_default())
+        .unwrap_or_else(|e| e.into_inner())
+        .clone())
 }
 
 /// O endereço de um modelo do Strata para o chat: só quando ESTE modelo

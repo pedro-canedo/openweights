@@ -1,0 +1,93 @@
+import { test, expect, type Page } from "@playwright/test";
+
+// O Strata no navegador, com o mock de `lib/strataMock.ts`: do Descobrir ao
+// chat sem saber o que é Control, motor ou run config.
+
+const nav = (page: Page) => page.getByRole("navigation").first();
+
+async function abrirStrata(page: Page) {
+  await page.goto("/");
+  await nav(page).getByRole("button", { name: "Descobrir", exact: true }).click();
+  await page.getByRole("radio", { name: "Strata · gigantes" }).click();
+  await expect(page.getByRole("heading", { name: "Modelos gigantes no seu PC" })).toBeVisible();
+}
+
+test.afterEach(async ({ page }) => {
+  await page.evaluate(() => localStorage.removeItem("ow.discover.fonte"));
+});
+
+test("baixar e conversar: prepara, baixa e abre o chat com o modelo", async ({ page }) => {
+  await abrirStrata(page);
+  await page.getByRole("button", { name: "Ver os modelos" }).click();
+
+  const familias = page.getByRole("list", { name: "Famílias de modelos do Strata" });
+  await expect(familias).toBeVisible();
+  // O que cabe vem primeiro.
+  await expect(familias.getByRole("button").first()).toContainText("Inkling 2 Mini");
+
+  const tamanhos = page.getByRole("table", { name: "Tamanhos de Inkling 2 Mini" });
+  const sq10 = tamanhos.getByRole("row", { name: /SQ-10/ });
+  await expect(sq10).toContainText("Cabe");
+  await expect(tamanhos.getByRole("row", { name: /SQ-20/ })).toContainText("Pode ficar mais lento");
+
+  await sq10.getByRole("button", { name: "Baixar e conversar" }).click();
+  const plano = page.getByRole("region", { name: "Antes de baixar" });
+  await expect(plano).toContainText("11,7 GB");
+  await expect(plano).toContainText("motor do Strata para a sua placa");
+  await plano.getByRole("button", { name: "Baixar", exact: true }).click();
+
+  await expect(page.getByRole("progressbar").first()).toBeVisible();
+  await expect(nav(page).getByRole("button", { name: "Chat", exact: true })).toHaveAttribute("aria-current", "page", {
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("main").getByRole("button", { name: /inkling-2-mini-sq-10/ })).toBeVisible();
+});
+
+test("um computador sem suporte recebe o motivo, não um botão quebrado", async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as { __owStrata?: object }).__owStrata = { suportado: false };
+  });
+  await abrirStrata(page);
+  await expect(page.getByText(/O Strata precisa de uma placa NVIDIA ou AMD/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ver os modelos" })).toHaveCount(0);
+});
+
+test("os modelos instalados aparecem em Meus Modelos com conversar e remover", async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as { __owStrata?: object }).__owStrata = { instalado: true, modelos: ["inkling-2-mini-sq-10"] };
+  });
+  await page.goto("/");
+  await nav(page).getByRole("button", { name: "Meus Modelos", exact: true }).click();
+  const secao = page.getByRole("region", { name: "Modelos do Strata" });
+  const item = secao.getByRole("listitem").filter({ hasText: "inkling-2-mini-sq-10" });
+  await expect(item).toBeVisible();
+  await item.getByRole("button", { name: "Remover" }).click();
+  await expect(item).toContainText("libera 11,1 GB");
+  await item.getByRole("button", { name: "Remover" }).click();
+  await expect(secao).toHaveCount(0);
+});
+
+test("uma carga que falha vira o cartão do Strata com o log", async ({ page }) => {
+  await page.addInitScript(() => {
+    (globalThis as { __owStrata?: object }).__owStrata = {
+      instalado: true,
+      modelos: ["inkling-2-mini-sq-10"],
+      falhaAoCarregar: "sem memória de vídeo",
+    };
+  });
+  await page.goto("/");
+  await nav(page).getByRole("button", { name: "Meus Modelos", exact: true }).click();
+  await page.getByRole("region", { name: "Modelos do Strata" }).getByRole("button", { name: "Conversar" }).click();
+
+  const caixa = page.getByRole("textbox").last();
+  await caixa.fill("oi");
+  await caixa.press("Enter");
+  // Enquanto o Strata lê os pesos, a bolha diz isso (e não "aguardando").
+  await expect(page.getByText("Carregando o modelo no Strata", { exact: false })).toBeVisible();
+
+  const cartao = page.getByRole("alert").filter({ hasText: "O Strata não conseguiu atender" });
+  await expect(cartao).toBeVisible({ timeout: 10_000 });
+  await expect(cartao).toContainText("sem memória de vídeo");
+  await cartao.getByRole("button", { name: "Ver o log" }).click();
+  await expect(cartao).toContainText("ready: http://127.0.0.1:11780/v1");
+});

@@ -67,9 +67,16 @@ pub async fn providers_config_set(
     state: State<'_, AppState>,
     json: String,
 ) -> CmdResult<()> {
-    serde_json::from_str::<ProvidersConfig>(&json)
+    let mut cfg = serde_json::from_str::<ProvidersConfig>(&json)
         .map_err(|e| format!("configuração de provedores inválida: {e}"))?;
-    state.store.set_setting(SETTING, &json).map_err(err_str)?;
+    // O bloco do Strata é das Configurações (e do próprio backend: chave,
+    // último modelo), não da tela de Fontes, que manda só OpenRouter e
+    // 9router. Sem isto, salvar lá zerava a chave e religava a atualização.
+    cfg.strata = load_config(&state).strata;
+    state
+        .store
+        .set_setting(SETTING, &cfg.to_json())
+        .map_err(err_str)?;
     // A chave do OpenRouter é a credencial do Jev: mudou, o proxy tem de
     // saber (subir, descer ou trocar de cliente).
     crate::commands_jev::sincronizar_shim(&app, &state).await;

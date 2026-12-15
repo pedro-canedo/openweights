@@ -15,6 +15,7 @@ import ErroAcionavel from "../components/ErroAcionavel";
 import { Page } from "../components/ui/Shell";
 import Icon from "../components/ui/Icon";
 import ModelsTable from "../components/models/ModelsTable";
+import { StrataMeusModelos } from "../components/strata/StrataModelos";
 
 function ModelCard({
   model,
@@ -245,6 +246,8 @@ export default function MyModels() {
           </div>
         )}
       </div>
+
+      <StrataMeusModelos />
 
       <IncompleteDownloads onFinished={refresh} />
     </Page>

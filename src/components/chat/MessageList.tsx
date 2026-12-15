@@ -19,6 +19,8 @@ import ThinkingBlock from "./ThinkingBlock";
 import PrismEngineCard from "../models/PrismEngineCard";
 import ErroAcionavel from "../ErroAcionavel";
 import { isPrismRequired } from "../../lib/prism";
+import { isStrataError } from "../../lib/strata";
+import { StrataCarga, StrataErroCard } from "../strata/StrataChat";
 import { formatDuration } from "../../lib/format";
 
 export interface UiMessage {
@@ -282,6 +284,12 @@ export default function MessageList({
                 // vez de uma bolha vermelha com uma chave de erro, o botão
                 // que resolve — e a mensagem é reenviada quando ele chega.
                 <PrismEngineCard onInstalled={onRegenerate} />
+              ) : m.error && isStrataError(m.content) ? (
+                // O Strata não carregou: o motivo dele, tentar de novo e o log.
+                <StrataErroCard
+                  erro={m.content}
+                  onRetry={i === messages.length - 1 && !generating ? onRegenerate : undefined}
+                />
               ) : m.error ? (
                 // Erro conhecido vira "o que houve e o que fazer"; o texto
                 // original fica recolhido no próprio cartão. Refazer só
@@ -299,7 +307,9 @@ export default function MessageList({
                 i === messages.length - 1 ? (
                 <div className="flex items-center gap-2 py-1 text-sm text-dim">
                   <span className="h-2 w-2 animate-pulse rounded-full bg-accent" />
-                  <Waiting message={m} />
+                  {/* Trocando de motor ou lendo os pesos no Strata: diz isso,
+                      com o tempo — um "aguardando" pareceria travado. */}
+                  <StrataCarga senao={<Waiting message={m} />} />
                 </div>
               ) : (
                 <>

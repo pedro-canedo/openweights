@@ -32,8 +32,8 @@ pub struct ProvidersConfig {
     pub strata: StrataConfig,
 }
 
-/// O Strata (motor de MoEs grandes). Porta e chave não ficam aqui: mudam a
-/// cada subida e quem as conhece é o processo em execução.
+/// O Strata (motor de MoEs grandes). A porta não fica aqui: muda a cada
+/// subida e quem a conhece é o processo em execução.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct StrataConfig {
@@ -42,6 +42,10 @@ pub struct StrataConfig {
     pub auto_update: bool,
     /// O último modelo servido, para "continuar de onde parou".
     pub last_model: String,
+    /// A chave que o servidor do Strata exige. Gerada na primeira subida e
+    /// mantida, para que um programa apontado para ele (Continue, Open WebUI)
+    /// não perca o acesso a cada troca de modelo. Ele só escuta 127.0.0.1.
+    pub api_key: String,
 }
 
 impl Default for StrataConfig {
@@ -49,6 +53,7 @@ impl Default for StrataConfig {
         Self {
             auto_update: true,
             last_model: String::new(),
+            api_key: String::new(),
         }
     }
 }

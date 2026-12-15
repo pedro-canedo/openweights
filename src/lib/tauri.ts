@@ -3,6 +3,7 @@
 
 import type { HardwareProfile, Telemetry } from "./types";
 import { ouvirMock } from "./mocks";
+import { ouvirStrata, strataMockInvoke } from "./strataMock";
 
 export const isTauri =
   typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -89,6 +90,7 @@ let nineMock = {
 const nineLatestMock = "0.5.75";
 
 async function mockInvoke(cmd: string, _args?: Record<string, unknown>) {
+  if (cmd.startsWith("strata_")) return strataMockInvoke(cmd, _args);
   switch (cmd) {
     case "hardware_profile":
       return mockProfile;
@@ -133,6 +135,9 @@ async function mockInvoke(cmd: string, _args?: Record<string, unknown>) {
     case "agenticow_set_bounds":
       return undefined;
     case "provider_endpoint":
+      if (String(_args?.modelRef ?? "").startsWith("strata:")) {
+        return { provider: "strata", baseUrl: "http://127.0.0.1:11780", apiKey: "ow-strata-mock", headers: [] };
+      }
       // Endpoint local simulado, sem chave — defesa em profundidade para
       // qualquer chamador que chegue aqui fora do Tauri.
       return {
@@ -148,6 +153,7 @@ async function mockInvoke(cmd: string, _args?: Record<string, unknown>) {
 
 function mockListen(event: string, handler: (payload: unknown) => void) {
   if (event === "download" || event === "log-line") return ouvirMock(event, handler);
+  if (event.startsWith("strata://")) return ouvirStrata(event, handler);
   if (event !== "telemetry") return () => {};
   let t = 0;
   const timer = setInterval(() => {

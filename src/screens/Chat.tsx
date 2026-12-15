@@ -58,6 +58,7 @@ import { AgenticowComposerButton } from "../components/chat/AgenticowCta";
 import MessageList, { type UiMessage } from "../components/chat/MessageList";
 import ModelSelect from "../components/chat/ModelSelect";
 import ContextMeter from "../components/chat/ContextMeter";
+import { strataInstalados } from "../lib/strata";
 import ParamsPanel from "../components/chat/ParamsPanel";
 
 /**
@@ -101,6 +102,14 @@ async function loadModelOptions(): Promise<string[]> {
   for (const name of local) {
     // O id do Router pode ser o nome sem `.gguf` — não duplicar o modelo.
     if (!visiveis.includes(matchServerModel(name, visiveis))) out.push(name);
+  }
+
+  // Os modelos do Strata: também rodam nesta máquina, então vêm logo depois
+  // dos GGUF. A lista sai dos arquivos do Strata, sem abrir o Python.
+  try {
+    for (const m of await strataInstalados()) out.push(joinModelRef("strata", m.id));
+  } catch {
+    // Strata não preparado: nada a listar
   }
 
   // Modelos remotos entram como referência com prefixo (`openrouter:x/y`),
@@ -331,7 +340,9 @@ export default function Chat() {
       })
       .catch(() => {});
 
-    const pending = takePendingChatModel();
+    // No StrictMode (dev) este efeito roda duas vezes na montagem: a segunda
+    // passada já encontra o pendente consumido e reaproveita o da primeira.
+    const pending = takePendingChatModel() ?? pendingModelRef.current ?? undefined;
     pendingModelRef.current = pending ?? null;
     void loadModelOptions().then((list) => {
       if (cancelled) return;

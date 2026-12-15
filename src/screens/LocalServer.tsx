@@ -36,6 +36,7 @@ import { takePendingServerTab, takePendingServerTune } from "../lib/nav";
 import type { ServerStatus } from "../lib/types";
 import { Chips, NumChips, Select } from "../components/form/controls";
 import { Card, Collapse, Page, Tabs, useTab, type TabDef } from "../components/ui/Shell";
+import { StrataNoAr } from "../components/strata/StrataModelos";
 import ComparisonCard from "../components/server/ComparisonCard";
 import BenchHistoryCard from "../components/server/BenchHistoryCard";
 import SpecCard from "../components/server/SpecCard";
@@ -192,6 +193,10 @@ export default function LocalServer() {
         genTps={genTps}
         error={error}
       />
+
+      {/* O Strata no ar ocupa a placa no lugar do llama-server: o cartão diz
+          isso e dá o endereço para outros programas. */}
+      <StrataNoAr />
 
       <Tabs tabs={abas} value={tab} onChange={setTab} />
 
