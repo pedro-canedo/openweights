@@ -2,6 +2,20 @@
 
 ## 0.30.0
 
+**Modelos gigantes no seu PC, com o Strata.** O llama.cpp roda um modelo
+quando ele cabe na placa, ou na placa mais a RAM. O
+[Strata](https://github.com/Niko1221/Strata) reparte o modelo também pelo SSD
+e mantém perto da placa os especialistas que ele mais usa — e é assim que
+MoEs como o Qwen3.8-Flash-Next, o Qwen4-35B-A3B e o Inkling 2 Mini respondem
+numa máquina comum. Ele entra como um segundo motor, sem terminal e sem
+escolha de motor: em **Descobrir → Strata · gigantes**, cada tamanho já diz se
+cabe nesta máquina, **Baixar e conversar** prepara tudo, e escolher o modelo
+no chat troca de motor sozinho, porque o Strata quer a placa inteira. Fica
+isolado na pasta do app, se atualiza a partir de um feed assinado que o app
+confere, e um teste roda duas vezes por semana contra a versão mais nova para
+a atualização automática não pegar ninguém de surpresa. Veja
+[modelos gigantes com o Strata](/pt/guia/strata).
+
 **Um motor atual.** O llama.cpp do app pula da b10441, de agosto, para a b12977
 (v1.1.1): cerca de 2.500 builds de correções e suporte aos modelos que saíram
 desde então, como o Qwen4 e o Inkling 2, que o primeiro uso agora sugere. O

@@ -39,6 +39,7 @@ const PARES = [
   ["guide/chat.md", "pt/guia/chat.md"],
   ["guide/studio.md", "pt/guia/studio.md"],
   ["guide/performance.md", "pt/guia/desempenho.md"],
+  ["guide/strata.md", "pt/guia/strata.md"],
   ["guide/harness.md", "pt/guia/harness.md"],
   ["guide/owcli.md", "pt/guia/owcli.md"],
   ["guide/troubleshooting.md", "pt/guia/solucao-de-problemas.md"],

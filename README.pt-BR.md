@@ -33,6 +33,7 @@ OpenWeights é um app desktop open-source que esconde o [llama.cpp](https://gith
 - 🖧 **GPU extra na rede** — duas máquinas na mesma rede carregam um modelo juntas: o arquivo fica em uma, a outra só empresta a placa, e um PC de 12 GB ao lado de um Mac de 18 GB viram 30 GB. Vem desligado, não anuncia nada até você ligar, e quem empresta a placa precisa aceitar o pedido na mão.
 - 🌐 **Outras fontes de modelo** — além da sua máquina, as conversas podem ser atendidas pelo **OpenRouter** (centenas de modelos por uma chave só, com catálogo nativo mostrando preço e contexto) ou pelo **9router**, um roteador local com painel próprio que o app instala, roda e remove numa pasta isolada — Node portátil incluído, sem tocar no seu sistema. O painel do 9router abre embutido no app.
 - 🎚️ **Decisões, um reflexo na frente dos seus modelos (opcional)** — um decisor local (um segundo llama-server compilado do fork parallel-decision do llama.cpp, com um modelo pequeno só para decidir) olha cada mensagem e decide em milissegundos se o modelo local deve pensar e quanto, em vez de um esforço fixo por conversa — sem a mensagem sair da sua máquina. Mensagens simples respondem mais rápido; as difíceis mantêm o orçamento inteiro. A mesma decisão chega aos agentes de código por um proxy local pequeno, que também serve `POST /v1/decision`. O Jev da TypeSafe no OpenRouter é a reserva opcional.
+- 🏔️ **Modelos gigantes com o Strata** — um segundo motor, ao lado do llama.cpp, para MoEs grandes (Qwen3.8-Flash-Next, Qwen4-35B-A3B, Inkling 2) repartidos entre a placa, a RAM e o SSD. O Descobrir mostra o veredito do próprio Strata para a sua máquina, "Baixar e conversar" prepara tudo, e o app troca de motor ao escolher o modelo. Isolado na pasta do app e atualizado sozinho a partir de um feed assinado.
 - 🌳 **Modelos Bonsai, com o motor que eles pedem** — os arquivos Ternary Bonsai 2 da PrismML usam tipos de tensor que o llama.cpp padrão recusa. O app lê o cabeçalho do arquivo, instala o fork da PrismML do llama.cpp junto com o download, num clique, e troca o servidor local para ele ao escolher o modelo (e volta à build oficial ao escolher outro). No Linux com NVIDIA, a versão CUDA 12.8 desse motor põe o PQ2_0 na placa.
 - 🚪 **Ponto de entrada único (opcional)** — um Traefik local que encaminha um endereço só para o motor local e para o 9router, por prefixo, para apontar outra ferramenta ao OpenWeights sem decorar portas. Não é túnel: nada fica acessível pela internet.
 - 📊 **Uso em tempo real** — CPU, RAM, GPU, VRAM e tokens/s enquanto você conversa.
@@ -225,6 +226,11 @@ O motor é o [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT), baixado n
 primeira execução e usado em *Router mode*. Os modelos vêm do
 [Hugging Face Hub](https://huggingface.co/). Nada é enviado para servidor nosso —
 não existe servidor nosso.
+
+O segundo motor, para modelos MoE grandes, é o
+[Strata](https://github.com/Niko1221/Strata), de Niko1221 (MIT), baixado das
+releases dele no GitHub quando você o usa pela primeira vez. Cada modelo tem a
+licença dele.
 
 Em placas NVIDIA, o app também baixa o **CUDA Runtime** redistribuído pela release
 do llama.cpp, sujeito à [NVIDIA CUDA EULA](https://docs.nvidia.com/cuda/eula/).

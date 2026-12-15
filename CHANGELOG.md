@@ -10,7 +10,16 @@ which is the single source this file, the GitHub release body and the site all
 come from. Entries below the marker further down were recovered from the
 published releases and the version commits, and are kept as history.
 
-## [0.30.0] — 2026-12-06
+## [0.30.0] — 2026-12-15
+
+**Strata: giant models on your PC**
+
+- **A second engine, next to llama.cpp.** [Strata](https://github.com/Niko1221/Strata) (MIT) splits large mixture-of-experts models across the card, RAM and SSD. With it, Qwen3.8-Flash-Next, Qwen4-35B-A3B, Inkling 2 Mini, Ling-3.2 and Hy4-Flash answer on an ordinary PC. It works with NVIDIA, AMD and Intel Arc cards on Windows and Linux, and with Apple Silicon.
+- **From Discover to chat with no terminal.** In **Discover → Strata · giants**, each size carries Strata's own verdict for your machine (**Fits** or **May run slower**) and, before downloading, the size, free space and time. **Download and chat** prepares Strata the first time and opens the chat with the model when it ends. You can leave the screen: the end of the download tells you wherever you are. Cancelling keeps what already arrived.
+- **The app switches engines on its own.** Picking a `strata:` model in the chat starts Strata and unloads llama.cpp from the card; going back to a GGUF does the opposite. The bubble shows the load with its time and stage. If it fails, a card gives the reason and shows the log.
+- **For other programs and agents.** Local Server shows the address, key and model of the running Strata (OpenAI and Anthropic APIs, this machine only, key fixed across model switches). OwCLI and AgenticOw see the model on their own, with the `strata:` prefix.
+- **Isolated and always current.** Program, engine and logs live in `strata/` in the app's data folder, and models in `Strata/` in the models folder. Nothing goes into your user folders. The app updates Strata on its own (you can turn that off in **Settings → Strata**), and every update is checked: an Ed25519-signed feed verified with a key built into the app, and the sha256 of each package. A contract test runs twice a week against the newest published version.
+- My Models lists Strata models with Chat and Remove. The status bar shows when it is running, and the log panel gains the **Strata** source. In the welcome flow, machines with a 12 GB card and 32 GB of RAM get the invitation.
 
 **Engine**
 
@@ -44,6 +53,11 @@ published releases and the version commits, and are kept as history.
 
 **Left for next time**
 
+- **Local voice, in Portuguese too**, through llama-server's `/tts`; reading aloud uses Deepgram today, English only.
+- **A single MCP servers screen** that exports the configuration to OwCLI, AgenticOw and Claude Code.
+- **Speculative decoding suggested at download**: the matching drafter alongside the model.
+- **A better-protected local API** outside the LAN (trusted hosts), with rerank and embeddings exposed in the app.
+- In Strata: **Optimize for this PC** (its calibration, which takes hours) and using a GGUF already on disk with it, without downloading again.
 - AgenticOw stays on the `dsh-v0.1.5-rc.3` base. DeepSeek Harness has only published alphas and rcs since, and 0.2.2 changes the required Node (24.22+), the working folder (worktrees) and how files are edited. Syncing is worth it once a stable version ships.
 - The decider and MoE engines (third-party forks) stay on September's base.
 

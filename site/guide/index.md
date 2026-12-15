@@ -45,6 +45,7 @@ installer of a few MB, no Electron.
 | Models | The folder you chose when downloading them |
 | The llama.cpp runtime | App data folder, downloaded on first launch |
 | AgenticOw (runtime and sessions) | App data folder, the runtime downloaded on its first open |
+| [Strata](/guide/strata) (program and engine) | `strata/` in the app data folder; its models in `Strata/` inside the models folder |
 | API keys (Hugging Face, OpenRouter) | The same SQLite database, in plain text |
 
 ::: warning About the API keys

@@ -48,6 +48,7 @@ poucos MB, sem Electron.
 | Modelos | A pasta que você escolheu ao baixar |
 | O runtime do llama.cpp | Pasta de dados do app, baixado na primeira execução |
 | AgenticOw (runtime e sessões) | Pasta de dados do app; o runtime é baixado na primeira abertura |
+| [Strata](/pt/guia/strata) (programa e motor) | `strata/` na pasta de dados do app; os modelos dele em `Strata/` dentro da pasta de modelos |
 | Chaves de API (Hugging Face, OpenRouter) | O mesmo banco SQLite, em texto puro |
 
 ::: warning Sobre as chaves de API

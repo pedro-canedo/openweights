@@ -111,6 +111,12 @@ Windows, macOS and Linux.
   in one click, and switches the local server to it when you pick the model
   (and back to the official build when you pick another). On Linux with NVIDIA,
   that engine's CUDA 12.8 build puts PQ2_0 on the card.
+- 🏔️ **Giant models with Strata** — a second engine, next to llama.cpp, for
+  large mixture-of-experts models (Qwen3.8-Flash-Next, Qwen4-35B-A3B,
+  Inkling 2) split across the card, RAM and SSD. Discover shows Strata's own
+  verdict for your machine, "Download and chat" prepares everything, and the
+  app switches engines when you pick the model. Isolated in the app's folder,
+  updated on its own from a signed feed.
 - 🚪 **Single entry point (optional)** — a local Traefik that forwards one
   address to the local engine and to 9router by prefix, so another tool can
   point at OpenWeights without memorising ports. Not a tunnel: nothing becomes
@@ -302,6 +308,10 @@ file never leaves your machine.
 The engine is [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT),
 downloaded on first launch and used in *Router mode*. Models come from the
 [Hugging Face Hub](https://huggingface.co/).
+
+The second engine, for large mixture-of-experts models, is
+[Strata](https://github.com/Niko1221/Strata) by Niko1221 (MIT), downloaded from
+its GitHub releases when you first use it. Each model keeps its own license.
 
 On NVIDIA cards the app also downloads the **CUDA Runtime** redistributed by the
 llama.cpp release, subject to the [NVIDIA CUDA EULA](https://docs.nvidia.com/cuda/eula/).

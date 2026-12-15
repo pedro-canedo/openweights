@@ -108,6 +108,24 @@ resolver a causa; atualizar o driver repete sozinho. Se a verificação só diss
 que a placa não respondeu *agora* (cheia ou ocupada), os arquivos baixados
 ficam guardados e a próxima tentativa só refaz a verificação.
 
+## Um modelo do Strata não carrega
+
+O cartão no lugar da resposta traz o motivo que o Strata deu e o botão **Ver o
+log**. As causas comuns:
+
+- **Outro programa está usando a placa.** O Strata precisa dela inteira. O app
+  já descarrega o llama.cpp antes de subir o Strata, mas um jogo, outro
+  servidor de modelos ou um treino no Studio ocupam a memória de vídeo.
+- **Este tamanho pede mais memória do que há livre.** Feche o que estiver
+  pesando na RAM, ou escolha o tamanho menor da família no Descobrir.
+- **O motor da placa não serve para o seu driver.** O motor NVIDIA do Strata
+  pede driver 575 ou mais novo (580 para o CUDA 13). Atualize o driver e, em
+  **Configurações → Strata**, use **Procurar atualização**.
+
+A primeira carga leva um ou dois minutos e a bolha mostra o tempo: esperar
+isso não é travamento. Os logs do Strata também aparecem no painel de logs,
+com a origem **Strata**.
+
 ## O servidor local não sobe
 
 | O que você vê | Costuma significar |

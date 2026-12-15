@@ -107,6 +107,24 @@ again** retries once you have fixed the cause; a driver update retries on its
 own. If the check only says the card did not respond *now* (full or busy), the
 downloaded files are kept and the next attempt only repeats the check.
 
+## A Strata model will not load
+
+The card in place of the answer gives the reason Strata reported and a **Show
+the log** button. The usual causes:
+
+- **Another program is using the card.** Strata needs all of it. The app
+  already unloads llama.cpp before starting Strata, but a game, another model
+  server or a training run in Studio take video memory.
+- **This size needs more memory than is free.** Close what is weighing on RAM,
+  or pick the family's smaller size in Discover.
+- **The card engine does not suit your driver.** Strata's NVIDIA engine needs
+  driver 575 or newer (580 for CUDA 13). Update the driver and, in **Settings →
+  Strata**, use **Check for updates**.
+
+The first load takes a minute or two and the bubble shows the time: waiting for
+it is not a hang. Strata's logs also show up in the log panel, under the
+**Strata** source.
+
 ## The local server will not start
 
 | What you see | Usually means |

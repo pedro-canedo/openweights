@@ -2,6 +2,20 @@
 
 ## 0.30.0
 
+**Giant models on your PC, with Strata.** llama.cpp runs a model when it fits
+on the card, or on the card plus RAM.
+[Strata](https://github.com/Niko1221/Strata) also spreads the model over the
+SSD and keeps the experts it uses most close to the card — which is how MoEs
+like Qwen3.8-Flash-Next, Qwen4-35B-A3B and Inkling 2 Mini answer on an ordinary
+machine. It comes in as a second engine, with no terminal and no engine to
+pick: in **Discover → Strata · giants**, each size already says whether it fits
+this machine, **Download and chat** prepares everything, and picking the model
+in the chat switches engines on its own, because Strata wants the whole card.
+It stays isolated in the app's folder, updates itself from a signed feed the
+app checks, and a test runs twice a week against the newest version so the
+automatic update catches no one by surprise. See
+[giant models with Strata](/guide/strata).
+
 **A current engine.** The app's llama.cpp jumps from August's b10441 to b12977
 (v1.1.1): about 2,500 builds of fixes and support for models that came out
 since, such as Qwen4 and Inkling 2, which first run now suggests. The CUDA 13
