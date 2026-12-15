@@ -478,3 +478,14 @@ export async function parar(): Promise<void> {
 export function isStrataError(err: unknown): boolean {
   return /\bStrata\b/.test(mensagem(err));
 }
+
+/**
+ * O erro de uma conversa com um modelo do Strata, marcado como dele. Um
+ * "Failed to fetch" cru cairia no cartão do llama.cpp ("Abrir o Servidor
+ * Local"), que não ajuda quem está no Strata; marcado, vai para o cartão do
+ * Strata, com o log.
+ */
+export function erroDoStrata(texto: string, provedor: string): string {
+  if (provedor !== "strata" || /\bStrata\b/.test(texto)) return texto;
+  return `Strata: ${texto}`;
+}

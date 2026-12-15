@@ -12,6 +12,7 @@ import {
   visionModelFor,
 } from "./serverSession";
 import { splitModelRef } from "./providers";
+import { erroDoStrata } from "./strata";
 import { chatReasoningEffort, jevDecideEffort, summarizeForJev } from "./jev";
 import {
   completeOnce,
@@ -372,7 +373,7 @@ async function runJob(row: InternalJob): Promise<void> {
         patch(chatId, { state: "queued", metrics: { ...row.public.metrics, phase: "queued" } });
         return;
       }
-      patch(chatId, { error: errorMessage(err) });
+      patch(chatId, { error: erroDoStrata(errorMessage(err), splitModelRef(row.opts.model).provider) });
     }
   } finally {
     stopStatus();

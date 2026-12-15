@@ -328,22 +328,39 @@ impl Drop for Servidor {
     }
 }
 
-/// Aponta o `cwd` do run config para o Control de agora.
+/// Ajusta o run config para o app usar o modelo.
 ///
-/// O instalador grava no run config a pasta do Control que o escreveu, e o
-/// servidor sobe o motor com esse `cwd`. Depois de uma atualização do Strata o
-/// Control antigo some, e o modelo não subiria mais. O resto do arquivo fica
-/// como está (o Strata guarda nele o que aprendeu do modelo).
+/// - O `cwd` aponta para o Control de agora. O instalador grava nele a pasta
+///   do Control que o escreveu, e o servidor sobe o motor com esse `cwd`;
+///   depois de uma atualização do Strata o Control antigo some, e o modelo
+///   não subiria mais.
+/// - `cors_origins` inclui `"*"`. O chat do app é uma página (o webview), e
+///   sem os cabeçalhos CORS o pedido dela ao `/v1` morre como "Failed to
+///   fetch". Listar a origem do app não serve: no macOS e no Linux ela é
+///   `tauri://localhost`, que o Strata recusa (só aceita http/https) e para de
+///   subir. O `"*"` só vale com chave de API — o app sempre sobe o servidor
+///   com uma chave aleatória, e só em 127.0.0.1.
+///
+/// O resto do arquivo fica como está (o Strata guarda nele o que aprendeu do
+/// modelo).
 pub fn alinhar_run_config(run_config: &Path, control: &Path) -> std::io::Result<bool> {
     let bruto = std::fs::read(run_config)?;
     let texto =
         String::from_utf8_lossy(bruto.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bruto)).into_owned();
     let mut v: serde_json::Value = serde_json::from_str(&texto).map_err(std::io::Error::other)?;
     let atual = control.to_string_lossy().into_owned();
-    if v["cwd"].as_str() == Some(atual.as_str()) {
+    let mut mudou = false;
+    if v["cwd"].as_str() != Some(atual.as_str()) {
+        v["cwd"] = serde_json::Value::String(atual);
+        mudou = true;
+    }
+    if let Some(origens) = com_qualquer_origem(&v["cors_origins"]) {
+        v["cors_origins"] = origens;
+        mudou = true;
+    }
+    if !mudou {
         return Ok(false);
     }
-    v["cwd"] = serde_json::Value::String(atual);
     let tmp = run_config.with_extension("json.ow-tmp");
     std::fs::write(
         &tmp,
@@ -351,6 +368,22 @@ pub fn alinhar_run_config(run_config: &Path, control: &Path) -> std::io::Result<
     )?;
     std::fs::rename(&tmp, run_config)?;
     Ok(true)
+}
+
+/// O `cors_origins` com `"*"`, ou `None` se ele já tem. Mantém o que a pessoa
+/// tenha posto ali.
+fn com_qualquer_origem(atual: &serde_json::Value) -> Option<serde_json::Value> {
+    use serde_json::Value;
+    let mut lista: Vec<Value> = match atual {
+        Value::Array(v) => v.clone(),
+        Value::String(s) if !s.trim().is_empty() => vec![Value::String(s.clone())],
+        _ => Vec::new(),
+    };
+    if lista.iter().any(|x| x.as_str().map(str::trim) == Some("*")) {
+        return None;
+    }
+    lista.push(Value::String("*".into()));
+    Some(Value::Array(lista))
 }
 
 fn anotar(estado: &Mutex<Compartilhado>, linha: String) {
@@ -475,7 +508,31 @@ mod tests {
         let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&cfg).unwrap()).unwrap();
         assert_eq!(v["cwd"], novo.to_string_lossy().as_ref());
         assert_eq!(v["state_epoch"], 3);
+        assert_eq!(v["cors_origins"], serde_json::json!(["*"]));
         assert!(!alinhar_run_config(&cfg, &novo).unwrap());
+    }
+
+    #[test]
+    fn o_chat_do_app_passa_pelo_cors_sem_perder_as_origens_da_pessoa() {
+        let t = tempfile::tempdir().unwrap();
+        let control = t.path().join("control");
+        let cfg = t.path().join("strata-x.json");
+        std::fs::write(
+            &cfg,
+            format!(
+                "{{\"cwd\": {}, \"cors_origins\": \"https://chat.example.com\"}}",
+                serde_json::Value::String(control.to_string_lossy().into_owned())
+            ),
+        )
+        .unwrap();
+        assert!(alinhar_run_config(&cfg, &control).unwrap());
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(&cfg).unwrap()).unwrap();
+        assert_eq!(
+            v["cors_origins"],
+            serde_json::json!(["https://chat.example.com", "*"])
+        );
+        // Já com "*", nada muda.
+        assert!(!alinhar_run_config(&cfg, &control).unwrap());
     }
 
     #[test]

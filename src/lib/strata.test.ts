@@ -13,7 +13,7 @@ import {
   type Catalogo,
 } from "./strata";
 import { ordenarPorMotor } from "./motor";
-import { medeORitmo, type Andamento } from "./strata";
+import { medeORitmo, erroDoStrata, type Andamento } from "./strata";
 
 // O catálogo que o `strata_models` devolveu de verdade (RTX 3090), o mesmo
 // que os testes do crate `lr_strata` leem.
@@ -153,4 +153,15 @@ describe("ritmo só na fase de download", () => {
   it("não mede na conferência do SHA-256, que pode passar de 3 minutos", () =>
     expect(medeORitmo({ ...base, phase: "verify" })).toBe(false));
   it("não mede sem contagem", () => expect(medeORitmo({ ...base, download: null })).toBe(false));
+});
+
+describe("erro de conversa com o Strata", () => {
+  it("um Failed to fetch do Strata vai para o cartão dele, não para o do llama.cpp", () => {
+    const e = erroDoStrata("Failed to fetch", "strata");
+    expect(isStrataError(e)).toBe(true);
+  });
+  it("não mexe no erro de outros provedores nem no que já cita o Strata", () => {
+    expect(erroDoStrata("Failed to fetch", "local")).toBe("Failed to fetch");
+    expect(erroDoStrata("O Strata não carregou o modelo: x", "strata")).toBe("O Strata não carregou o modelo: x");
+  });
 });
