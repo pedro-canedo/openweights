@@ -272,10 +272,10 @@ function DetalheDaFamilia({ familia }: { familia: Familia }) {
         <caption className="sr-only">{t("strata.sizesOf", { name: familia.title })}</caption>
         <thead className="text-[11px] text-dim">
           <tr>
-            <th scope="col" className="py-1.5 font-medium">{t("strata.size")}</th>
-            <th scope="col" className="py-1.5 font-medium">{t("strata.download")}</th>
-            <th scope="col" className="py-1.5 font-medium">{t("strata.memory")}</th>
-            <th scope="col" className="py-1.5 font-medium">{t("strata.onThisPc")}</th>
+            <th scope="col" className="py-1.5 pr-3 font-medium">{t("strata.size")}</th>
+            <th scope="col" className="py-1.5 pr-3 font-medium">{t("strata.download")}</th>
+            <th scope="col" className="py-1.5 pr-3 font-medium">{t("strata.memory")}</th>
+            <th scope="col" className="py-1.5 pr-3 font-medium">{t("strata.onThisPc")}</th>
             <th scope="col" className="py-1.5"><span className="sr-only">{t("strata.actions")}</span></th>
           </tr>
         </thead>

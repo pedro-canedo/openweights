@@ -217,8 +217,11 @@ let snap: StrataSnapshot = {
   erro: null,
 };
 
-/** Um download do Strata terminou bem; `id` é o do modelo, quando se sabe. */
-export type FimDoDownload = { id: string | null; familia: string; modelo: string };
+/**
+ * Um download do Strata terminou. `id` é o do modelo, quando se sabe;
+ * `falha`, o motivo quando não terminou bem (cancelar não conta).
+ */
+export type FimDoDownload = { id: string | null; familia: string; modelo: string; falha?: string };
 const aoTerminar = new Set<(f: FimDoDownload) => void>();
 
 /**
@@ -232,22 +235,28 @@ export function aoConcluirStrata(f: (fim: FimDoDownload) => void): () => void {
 }
 
 function terminou(a: Andamento | null) {
-  const d = a ?? snap.download;
+  const alvo = snap.alvo;
+  const avisar = (fim: FimDoDownload) => {
+    for (const f of aoTerminar) f(fim);
+  };
   if (!a) {
-    // O acompanhamento parou sem o fim do job (ilegível ou sumiu).
-    if (snap.download?.running) {
-      mudar({ download: { ...snap.download, running: false, result: "lost" } });
-      mudar({ erro: i18next.t("strata.downloadLost") });
-    }
+    // O acompanhamento parou sem o fim do job (ilegível ou sumiu), talvez
+    // antes do primeiro evento: a barra não pode ficar presa em nenhum caso.
+    const d = snap.download;
+    if (d?.running) mudar({ download: { ...d, running: false, result: "lost" } });
+    const falha = i18next.t("strata.downloadLost");
+    mudar({ erro: falha });
+    if (alvo || d) avisar({ id: null, familia: d?.family ?? alvo?.familia ?? "", modelo: d?.model ?? alvo?.modelo ?? "", falha });
   } else if (a.result === "installed") {
-    const alvo = snap.alvo;
     const id = alvo && alvo.familia === a.family && alvo.modelo === a.model ? alvo.id : null;
-    for (const f of aoTerminar) f({ id, familia: a.family, modelo: a.model });
+    avisar({ id, familia: a.family, modelo: a.model });
   } else if (a.result !== "stopped") {
     const detalhe = a.last_lines?.filter(Boolean).slice(-1)[0];
-    mudar({ erro: i18next.t("strata.downloadFailed", { motivo: detalhe || a.result || a.step }) });
+    const falha = i18next.t("strata.downloadFailed", { motivo: detalhe || a.result || a.step });
+    mudar({ erro: falha });
+    avisar({ id: null, familia: a.family, modelo: a.model, falha });
   }
-  if (d) mudar({ baixando: null, alvo: null });
+  mudar({ baixando: null, alvo: null });
   void atualizarEstado();
 }
 const ouvintes = new Set<() => void>();

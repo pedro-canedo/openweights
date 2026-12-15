@@ -195,7 +195,13 @@ export default function App() {
   // Descobrir vai direto ao chat; de outra tela, o aviso leva até lá.
   useEffect(
     () =>
-      aoConcluirStrata(({ id, familia, modelo }) => {
+      aoConcluirStrata(({ id, familia, modelo, falha }) => {
+        if (falha) {
+          // No Descobrir a falha já está escrita na tela; de outra, avisa.
+          if (telaAtual.current !== "discover") toast({ message: falha, tone: "bad" });
+          void notificarSemFoco("OpenWeights", falha).catch(() => {});
+          return;
+        }
         const message = t("strata.modelReady", { name: id ?? `${familia} ${modelo}` });
         void notificarSemFoco("OpenWeights", message).catch(() => {});
         if (id && telaAtual.current === "discover") {
