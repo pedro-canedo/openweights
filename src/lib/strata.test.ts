@@ -13,6 +13,7 @@ import {
   type Catalogo,
 } from "./strata";
 import { ordenarPorMotor } from "./motor";
+import { medeORitmo, type Andamento } from "./strata";
 
 // O catálogo que o `strata_models` devolveu de verdade (RTX 3090), o mesmo
 // que os testes do crate `lr_strata` leem.
@@ -140,4 +141,16 @@ describe("motor padrão no seletor do chat", () => {
     expect(ordenarPorMotor(["a.gguf", "b.gguf"], ["strata:x"], "llama")).toEqual(["a.gguf", "b.gguf", "strata:x"]);
     expect(ordenarPorMotor(["a.gguf", "b.gguf"], ["strata:x"], "strata")).toEqual(["strata:x", "a.gguf", "b.gguf"]);
   });
+});
+
+describe("ritmo só na fase de download", () => {
+  const base: Andamento = {
+    running: true, family: "inkling-2-mini", model: "SQ-10", step: "5/7", label: "",
+    phase: "download", result: "running", download: { done_gb: 5, total_gb: 10.47, percent: 48 },
+    last_lines: [], percentual: 48,
+  };
+  it("mede no download", () => expect(medeORitmo(base)).toBe(true));
+  it("não mede na conferência do SHA-256, que pode passar de 3 minutos", () =>
+    expect(medeORitmo({ ...base, phase: "verify" })).toBe(false));
+  it("não mede sem contagem", () => expect(medeORitmo({ ...base, download: null })).toBe(false));
 });

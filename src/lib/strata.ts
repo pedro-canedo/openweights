@@ -272,6 +272,16 @@ export function avaliarRitmo(antes: Ritmo | null, gb: number, agora: number): Ri
   return { ...antes, semAvanco: agora - antes.em >= PRAZO_SEM_AVANCO_MS };
 }
 
+/**
+ * Só a fase de download tem ritmo. Na conferência (SHA-256, `verify`) o
+ * Strata reusa a mesma contagem de GB para o que já foi lido, e um modelo
+ * grande passa de 3 minutos nisso: não é download parado nem velocidade de
+ * rede.
+ */
+export function medeORitmo(a: Andamento): boolean {
+  return a.download != null && a.phase === "download";
+}
+
 let ritmo: Ritmo | null = null;
 
 let snap: StrataSnapshot = {
@@ -343,7 +353,7 @@ function assinar() {
   assinado = true;
   void listen<EventoDePreparo>("strata://preparo", (ev) => mudar({ preparo: ev }));
   void listen<Andamento | null>("strata://download", (a) => {
-    if (a?.download) {
+    if (a && medeORitmo(a) && a.download) {
       ritmo = avaliarRitmo(ritmo, a.download.done_gb, Date.now());
       mudar({ download: a, mbps: ritmo.mbps, semAvanco: ritmo.semAvanco });
     } else if (a) {
