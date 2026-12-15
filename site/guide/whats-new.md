@@ -1,5 +1,31 @@
 # What's new
 
+## 0.30.0
+
+**A current engine.** The app's llama.cpp jumps from August's b10441 to b12977
+(v1.1.1): about 2,500 builds of fixes and support for models that came out
+since, such as Qwen4 and Inkling 2, which first run now suggests. The CUDA 13
+package on Windows is now 13.5 and still runs on driver 580 or newer. The
+notice that a newer engine is out had stopped working without a word — llama.cpp's
+"latest release" became a semver tag with no build number — and now reads the
+recent builds again. The PrismML fork for ternary Bonsai models moves along to
+`prism-b12303`, and MXFP4, NVFP4, FP8 and TQ1_0/TQ2_0 files are recognized with
+the right bits per weight. See [models](/guide/models).
+
+**OwCLI on Codex 0.174.** The agent catches up with two and a half months of
+upstream fixes. Everything new that talks to OpenAI or to third-party clouds
+ships turned off, so nothing leaves your machine, and MCP tools keep reaching
+the local model: upstream started sending them in a format llama.cpp drops
+silently, and OwCLI keeps translating them. A new agent tab also stops dying with "local database appears to be
+damaged" — the databases were fine, two processes were just opening them at
+once — and if a database is ever truly damaged, the app sets it aside and
+reopens the tab on its own. See [OwCLI](/guide/owcli).
+
+**Underneath.** Tauri 2.13 and Vite 8; the API reference now covers
+`/v1/responses` and `/v1/messages`, and a reasoning level the model does not
+accept returns HTTP 400 with the accepted ones. See the
+[API reference](/integrations/api-reference).
+
 ## 0.28.0
 
 **OwCLI gets projects, and a new conversation no longer opens in your home

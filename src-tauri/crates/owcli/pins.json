@@ -1,28 +1,28 @@
 {
   "format": 1,
   "repository": "pedro-canedo/openweights",
-  "tag": "owcli-runtime-6621daf3-v1",
-  "revision": "6621daf3bcf54ec851cb38aa6e8db6764223b55f",
+  "tag": "owcli-runtime-d304f940-v1",
+  "revision": "d304f940ac07009f5b470399af0e5fbdb5079fe2",
   "assets": {
     "darwin-arm64": {
-      "name": "openweights-owcli-runtime-6621daf3-v1-darwin-arm64.tar.gz",
-      "sha256": "f08296cfa9c55eb06920256ac9e99e5511d9a4f1068983817abcdec4ed6de59c",
-      "size": 95545656
+      "name": "openweights-owcli-runtime-d304f940-v1-darwin-arm64.tar.gz",
+      "sha256": "b44d1ce93fddf245d0a1e6bd09ba6a604534d8c736f06ba4dc3bcdb2d6570269",
+      "size": 112382691
     },
     "darwin-x64": {
-      "name": "openweights-owcli-runtime-6621daf3-v1-darwin-x64.tar.gz",
-      "sha256": "369942ba29e241c3d3ed92f77bbd4ad7d5f8ae3f012569fe4bf459407a36d62b",
-      "size": 103802502
+      "name": "openweights-owcli-runtime-d304f940-v1-darwin-x64.tar.gz",
+      "sha256": "a4c2e339fa30242d1e0246bdab1df45379d3441dd1333f998a57e7320dfa0be2",
+      "size": 121623622
     },
     "linux-x64": {
-      "name": "openweights-owcli-runtime-6621daf3-v1-linux-x64.tar.gz",
-      "sha256": "e91260412cdcdec5aa20357098d0d4253769484a3804d8f9b1ffb323e5133c24",
-      "size": 109513603
+      "name": "openweights-owcli-runtime-d304f940-v1-linux-x64.tar.gz",
+      "sha256": "14c5d97ba61c5087e099e07a323205c8a2e40fc4db491c08ccc5b037b7126c72",
+      "size": 128096075
     },
     "win32-x64": {
-      "name": "openweights-owcli-runtime-6621daf3-v1-win32-x64.zip",
-      "sha256": "1271cc404f31ff6c2045e0c2f7365d9d56df2df71dd7db9e6090b50aef4a68c7",
-      "size": 118146441
+      "name": "openweights-owcli-runtime-d304f940-v1-win32-x64.zip",
+      "sha256": "e560a9c524881d7efbedcecd9e701d3bd4219ac79a7df17dc2e1e88bf8abd5f3",
+      "size": 133256033
     }
   }
 }

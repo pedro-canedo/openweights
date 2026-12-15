@@ -10,6 +10,43 @@ which is the single source this file, the GitHub release body and the site all
 come from. Entries below the marker further down were recovered from the
 published releases and the version commits, and are kept as history.
 
+## [0.30.0] — 2026-12-06
+
+**Engine**
+
+- **llama.cpp b12977 (v1.1.1)**, replacing August's b10441: about 2,500 builds of fixes and new model support, Qwen4 and Inkling 2 among them. On Windows, the CUDA 13 package is now 13.5 and still runs on driver 580 or newer. `cuda-13.3` folders already installed keep working until you download the new engine.
+- **The new-engine notice works again.** Since v1.0.0, llama.cpp's "latest release" points at the semver tag (`v1.1.1`), which has no build number, and the notice died silently. It now reads the recent releases and picks the newest build.
+- **PrismML fork at `prism-b12303`** (was `prism-b10709`), for the ternary Bonsai models. The sizes shown before downloading were checked: about 30 MB for the Vulkan build, about 587 MB for CUDA 13.3 on Windows and about 792 MB (1.1 GB on disk) for CUDA 12.8 on Linux.
+- **New quantizations recognized:** MXFP4 (gpt-oss, Kimi), NVFP4, FP8 (F8_E4M3) and the ternary TQ1_0/TQ2_0, with bits per weight computed from ggml's blocks and the right place in the quality order.
+- Speculative decoding: v1.1's `draft-dflash2` and `draft-lilicorr` types join the flag catalog. Profiles already measured keep working.
+- Asking for a reasoning level the model's template does not accept now returns **HTTP 400** with the accepted levels (it was 500). Jev already sends only the template's own levels.
+
+**Models**
+
+- First run suggests **Qwen4 35B-A3B** instead of Qwen3.6 35B-A3B, and **Inkling 2 Mini** joins the list.
+
+**OwCLI**
+
+- **Fixed: a new agent tab no longer dies with "local database appears to be damaged".** The databases were not damaged: when a tab opened, the app reread the history right away, and two OwCLI processes opened the same databases at once, which Windows refuses. Now one waits for the other. And if a tab still exits at startup with a database error, the app checks each database on its own: an intact one stays as it is, a truly damaged one is set aside (renamed with `.danificado`, never deleted), and the tab is reopened with the same choices, with a notice saying what was done.
+- **Fixed: `owcli exec -c key=value` in the system terminal sent the request to OpenAI.** In 0.28, a `-c` after the `exec` subcommand dropped the OpenWeights provider, and the request, prompt text included, went to OpenAI's API, which refused it for lack of a key. Sessions opened by the app were not affected (the app passes `-c` before the subcommand). On the new base, the same command stays on OpenWeights.
+- **Based on Codex CLI `rust-v0.174.0`** (was `0.157.1`): two and a half months of upstream fixes to the agent, the terminal interface and MCP.
+- New features that talk to OpenAI or third-party clouds ship turned off: OpenAI access programs and API-key catalog, desktop-app voice and annotation, daemon updates, ultra fast mode and the sign-in wizards for Bedrock, Vertex AI and gateways. Nothing leaves your machine, as before.
+- MCP tools still reach the local model as `mcp__server__tool`. Upstream now sends namespaced tools to every provider, and llama.cpp dropped them without a warning; OwCLI keeps flattening the names.
+
+**API**
+
+- The API reference documents `/v1/responses`, `/v1/messages` and `/v1/messages/count_tokens`, which the server already served.
+
+**Platform**
+
+- Tauri 2.13 and Vite 8. CI builds with a pinned Rust version (1.98.1); the minimum supported is 1.92.
+- Accessibility: the accessible name of the status bar's models button, of OwCLI's conversation items and of "Download and chat" now contains the visible text (WCAG 2.5.3). Voice-control users find the button by saying what is written on it.
+
+**Left for next time**
+
+- AgenticOw stays on the `dsh-v0.1.5-rc.3` base. DeepSeek Harness has only published alphas and rcs since, and 0.2.2 changes the required Node (24.22+), the working folder (worktrees) and how files are edited. Syncing is worth it once a stable version ships.
+- The decider and MoE engines (third-party forks) stay on September's base.
+
 ## [0.28.0] — 2026-10-04
 
 **Fixed**

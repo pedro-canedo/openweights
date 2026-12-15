@@ -1,5 +1,32 @@
 # Novidades
 
+## 0.30.0
+
+**Um motor atual.** O llama.cpp do app pula da b10441, de agosto, para a b12977
+(v1.1.1): cerca de 2.500 builds de correções e suporte aos modelos que saíram
+desde então, como o Qwen4 e o Inkling 2, que o primeiro uso agora sugere. O
+pacote CUDA 13 do Windows passa a ser o 13.5 e continua rodando com driver 580
+ou mais novo. O aviso de motor novo tinha parado de funcionar sem dizer nada —
+a "última release" do llama.cpp virou uma tag semver sem número de build — e
+volta a ler as builds recentes. O fork da PrismML, dos modelos Bonsai
+ternários, vai para a `prism-b12303`, e arquivos MXFP4, NVFP4, FP8 e TQ1_0/TQ2_0
+são reconhecidos com os bits por peso certos. Veja [modelos](/pt/guia/modelos).
+
+**OwCLI na base do Codex 0.174.** O agente alcança dois meses e meio de
+correções do upstream. Tudo de novo que fala com a OpenAI ou com nuvens de
+terceiros vem desligado, então nada sai da sua máquina, e as ferramentas MCP
+continuam chegando ao modelo local: o upstream passou a mandá-las num formato
+que o llama.cpp descarta calado, e o OwCLI segue traduzindo. Veja o
+[OwCLI](/pt/guia/owcli). A aba nova do agente também para de morrer com "local
+database appears to be damaged" — os bancos estavam bons, só eram abertos por
+dois processos ao mesmo tempo —, e se um banco um dia estiver danificado de
+verdade, o app o guarda à parte e reabre a aba sozinho.
+
+**Por baixo.** Tauri 2.13 e Vite 8; a referência da API passa a cobrir
+`/v1/responses` e `/v1/messages`, e um nível de raciocínio que o modelo não
+aceita volta HTTP 400 com os aceitos. Veja a
+[referência da API](/pt/integracoes/referencia-api).
+
 ## 0.28.0
 
 **O OwCLI ganha projetos, e a conversa nova não abre mais na sua pasta
