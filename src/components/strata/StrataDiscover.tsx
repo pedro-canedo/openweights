@@ -7,7 +7,7 @@
 // conversar". Preparar o Strata (programa e motor da placa) acontece dentro
 // dele, na primeira vez; ao terminar, o chat abre com o modelo.
 
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { formatNumber } from "../../lib/format";
 import { navigate } from "../../lib/nav";
@@ -291,47 +291,55 @@ function DetalheDaFamilia({ familia }: { familia: Familia }) {
         </thead>
         <tbody>
           {familia.sizes.map((s) => (
-            <tr key={s.model} className="border-t border-edge align-middle">
-              <th scope="row" className="py-2.5 pr-3 font-medium text-ink">
-                {s.model}
-                {s.about && <span className="block text-[11px] font-normal text-dim">{s.about}</span>}
-              </th>
-              <td className="py-2.5 pr-3 tabular-nums">{gb(s.download_gb)}</td>
-              <td className="py-2.5 pr-3 tabular-nums">{gb(s.ram_needed_gb)}</td>
-              <td className="py-2.5 pr-3"><Selo t={s} /></td>
-              <td className="py-2.5 text-right">
-                {s.installed ? (
-                  <Button size="sm" variant="primary" onClick={() => navigate("chat", { chatModel: `strata:${s.id}` })}>
-                    {t("discover.chat")}
-                  </Button>
-                ) : baixandoAqui(s) ? (
-                  <Progresso onCancel={() => void cancelar()} />
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    icon="download"
-                    disabled={ocupado}
-                    busy={pensando === s.model}
-                    onClick={() => void pedirPlano(s)}
-                  >
-                    {t("strata.downloadAndChat")}
-                  </Button>
-                )}
-              </td>
-            </tr>
+            <Fragment key={s.model}>
+              <tr className="border-t border-edge align-middle">
+                <th scope="row" className="py-2.5 pr-3 font-medium text-ink">
+                  {s.model}
+                  {s.about && <span className="block text-[11px] font-normal text-dim">{s.about}</span>}
+                </th>
+                <td className="py-2.5 pr-3 tabular-nums">{gb(s.download_gb)}</td>
+                <td className="py-2.5 pr-3 tabular-nums">{gb(s.ram_needed_gb)}</td>
+                <td className="py-2.5 pr-3"><Selo t={s} /></td>
+                <td className="py-2.5 text-right">
+                  {s.installed ? (
+                    <Button size="sm" variant="primary" onClick={() => navigate("chat", { chatModel: `strata:${s.id}` })}>
+                      {t("discover.chat")}
+                    </Button>
+                  ) : baixandoAqui(s) ? (
+                    <Progresso onCancel={() => void cancelar()} />
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      icon="download"
+                      disabled={ocupado}
+                      busy={pensando === s.model}
+                      onClick={() => void pedirPlano(s)}
+                    >
+                      {t("strata.downloadAndChat")}
+                    </Button>
+                  )}
+                </td>
+              </tr>
+              {/* Logo abaixo da linha que pediu: no fim da tabela, numa família
+                  com 15 tamanhos, o plano abria fora da tela e o clique parecia
+                  não fazer nada. */}
+              {plano?.pedido.modelo === s.model && (
+                <tr>
+                  <td colSpan={5} className="pb-3">
+                    <PlanoDoDownload
+                      plano={plano.plano}
+                      primeiraVez={!snap.estado?.motor}
+                      onConfirm={() => void confirmar()}
+                      onCancel={() => setPlano(null)}
+                    />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
           ))}
         </tbody>
       </table>
-
-      {plano && (
-        <PlanoDoDownload
-          plano={plano.plano}
-          primeiraVez={!snap.estado?.motor}
-          onConfirm={() => void confirmar()}
-          onCancel={() => setPlano(null)}
-        />
-      )}
     </div>
   );
 }
@@ -350,8 +358,18 @@ function PlanoDoDownload({
   const { t } = useTranslation();
   const p = plano.plan;
   const semEspaco = Boolean(p?.disk_short);
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.scrollIntoView({ block: "nearest" });
+    // O foco vai para o Baixar (ou o Cancelar, sem espaço): o teclado segue de
+    // onde o plano abriu.
+    el.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus({ preventScroll: true });
+  }, []);
   return (
     <section
+      ref={ref}
       aria-label={t("strata.planTitle")}
       className="flex flex-col gap-2 rounded-xl border border-edge bg-panel p-4 text-[13px]"
     >

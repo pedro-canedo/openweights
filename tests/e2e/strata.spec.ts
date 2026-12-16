@@ -43,6 +43,21 @@ test("baixar e conversar: prepara, baixa e abre o chat com o modelo", async ({ p
   await expect(page.getByRole("main").getByRole("button", { name: /inkling-2-mini-sq-10/ })).toBeVisible();
 });
 
+test("o plano do download abre na linha clicada, à vista, mesmo com a tabela maior que a tela", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 420 });
+  await abrirStrata(page);
+  await page.getByRole("button", { name: "Ver os modelos" }).click();
+
+  const tamanhos = page.getByRole("table", { name: "Tamanhos de Inkling 2 Mini" });
+  await tamanhos.getByRole("row").nth(1).getByRole("button", { name: "Baixar e conversar" }).click();
+  const plano = page.getByRole("region", { name: "Antes de baixar" });
+  await expect(plano).toBeInViewport();
+  await expect(plano.getByRole("button", { name: "Baixar", exact: true })).toBeFocused();
+  // Logo abaixo da linha que pediu, não no fim da tabela.
+  const depois = await tamanhos.getByRole("row").nth(2).evaluate((tr) => tr.contains(document.activeElement));
+  expect(depois).toBe(true);
+});
+
 test("um computador sem suporte recebe o motivo, não um botão quebrado", async ({ page }) => {
   await page.addInitScript(() => {
     (globalThis as { __owStrata?: object }).__owStrata = { suportado: false };
