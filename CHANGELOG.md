@@ -10,6 +10,10 @@ which is the single source this file, the GitHub release body and the site all
 come from. Entries below the marker further down were recovered from the
 published releases and the version commits, and are kept as history.
 
+## [0.30.1] — 2026-12-16
+
+- **Fixed: "Download and chat" seemed to do nothing in families with many sizes.** The "Before downloading" panel (size, free space, time and the confirm button) opened at the end of the table; for Qwen4-35B-A3B, with 15 sizes, it was off screen. It now opens right below the size you clicked, scrolls into view and focus moves to **Download**.
+
 ## [0.30.0] — 2026-12-15
 
 **Strata: giant models on your PC**

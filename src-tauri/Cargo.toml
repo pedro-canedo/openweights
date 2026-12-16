@@ -3,7 +3,7 @@ members = ["crates/*"]
 resolver = "2"
 
 [workspace.package]
-version = "0.30.0"
+version = "0.30.1"
 edition = "2024"
 # A do Tauri 2.13. O CI compila numa versão fixa mais nova (ci.yml).
 rust-version = "1.92"

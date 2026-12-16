@@ -1,5 +1,12 @@
 # Novidades
 
+## 0.30.1
+
+**"Baixar e conversar" do Strata abre o plano à vista.** Em famílias com muitos
+tamanhos, como o Qwen4-35B-A3B, o quadro "Antes de baixar" abria no fim da
+tabela, fora da tela, e o clique parecia não fazer nada. Agora ele abre logo
+abaixo do tamanho escolhido, com o foco no **Baixar**.
+
 ## 0.30.0
 
 **Modelos gigantes no seu PC, com o Strata.** O llama.cpp roda um modelo

@@ -1,5 +1,12 @@
 # What's new
 
+## 0.30.1
+
+**Strata's "Download and chat" opens the plan in view.** In families with many
+sizes, such as Qwen4-35B-A3B, the "Before downloading" panel opened at the end
+of the table, off screen, and the click seemed to do nothing. It now opens right
+below the size you picked, with focus on **Download**.
+
 ## 0.30.0
 
 **Giant models on your PC, with Strata.** llama.cpp runs a model when it fits
